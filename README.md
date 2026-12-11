@@ -42,22 +42,24 @@ Worked through one topic at a time. Each topic ends with decisions written here.
 ### Topic 1 - Needs
 
 **Purpose.** A learning platform and companion robot that follows its owner and takes pictures.
-Inspiration: a box-bodied power droid on two legs, a body that is mostly a container for battery and computer.
+Look: an expressive two-legged droid in the style of the Open Duck Mini (head on a neck, bird-like legs), with room in
+the body for battery and computer.
 
 **Two versions.** A cheap first build at about 40 cm tall, then a more capable, more expensive one.
 
 | Need | Version 1 (cheap, about 40 cm) | Version 2 (later) |
 |---|---|---|
-| Follow a person | At walking pace | Keep up with a jog |
+| Follow a person | At a slow stroll, about 1 mph (0.45 m/s) | Keep up with the owner's normal walk, 3-4 mph (1.3-1.8 m/s). Jogging is a stretch goal. |
 | Ground | Hard floors, carpet, door thresholds (1-2 cm), gentle outdoor ground | Stairs, rougher outdoor ground |
 | Carry | Head camera, on-board computer, battery, some spare payload | Same, with longer runtime |
 | Skills | Walk, turn, crouch, aim head, get up | Run, climb steps, jump |
 
 **Known tensions** (to be put into numbers by the capability test):
 
-- *Keeping up with a jog.* A relaxed jog is about 2.5 m/s. The stock duck walks at about 0.3 m/s, and its leg
-  length and servo speed cap it near 0.5 m/s. Jogging pace needs longer legs and much faster servos, so it is a
-  version 2 goal. A useful output of the design search: how big and how strong must version 2 be to reach it.
+- *Keeping up with a normal walk (the main version 2 goal).* 3-4 mph is 1.3-1.8 m/s; a relaxed jog is about 2.5 m/s. The stock duck walks at about 0.3 m/s, and its leg
+  length and servo speed cap it near 0.5 m/s. A 15 cm (6 in) leg cannot walk faster than about 0.85 m/s (1.9 mph) with any actuator; beyond that
+  it must run. So version 2 needs longer legs, fast brushless actuators, or both. The first question for the design
+  search: what leg length and actuator speed reach 1.3-1.8 m/s, and what does that robot weigh and cost?
 - *Stairs.* A household stair rises 17-19 cm; the stock leg is about 15 cm long. Not reachable at 40 cm.
 - *Long runtime, computer and payload* all add weight, and the stock knees are already near their limit.
   Payload capacity is therefore the first thing to design for in version 1.
