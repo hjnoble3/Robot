@@ -33,7 +33,7 @@ Worked through one topic at a time. Each topic ends with decisions written here.
 | 1 | Needs | What is the robot for, and what matters most? | Drafted, to confirm |
 | 2 | Parts | Which servos, battery, computer and sensors are available, and what do they weigh? | In discussion |
 | 3 | Score | How are the needs turned into one number per design? | Not started |
-| 4 | Design dials | Which dimensions may change (leg lengths, hip width, scale, part placement)? | Not started |
+| 4 | Design dials | Which dimensions may change (leg lengths, hip width, scale, part placement)? | Decided for version 1, see below |
 | 5 | Parametric robot | Generating the robot model from those dials instead of a fixed file | Not started |
 | 6 | Quick checks | Physics checks that reject bad designs without training | Not started |
 | 7 | Evaluating a design | Fine-tune per design, or one policy that handles many bodies | Not started |
@@ -78,6 +78,17 @@ head commands. No heavy on-board computer. Limits: works only within WiFi range;
 if the link drops.
 
 _Servo, battery and frame choices go here._
+
+### Topic 4 - Design dials (version 1)
+
+- **May change:** upper leg length, lower leg length, hip width, foot length and width, knee servo spec.
+- **Stays fixed:** joint layout (5 servos per leg, 4 in the neck and head, 2 antennas), body and head.
+- **Look:** somewhere between the Open Duck Mini and a BDX-style droid, so proportions are free but the layout is not.
+- **Knee direction:** not a dial for now. It does not change how high the foot lifts; it changes what bumps the step edge. To be tested once, when step training exists (stage 4b).
+- **Servo placement (servos moved up to the hip):** left for version 2.
+- **How designs are judged:** must reach about 1.5 to 2 mph (0.7 to 0.9 m/s), then the design with the most servo margin under payload and the best stability wins.
+- **Method:** a script edits the existing robot description (stretches segments, moves joints, recomputes weights) and re-converts it. The unchanged output must first reproduce the baseline numbers.
+- **First comparison:** leg length x1.0, x1.25 and x1.5 with the stronger knee; then hip width and foot size on the best of those.
 
 ## Skills plan
 
