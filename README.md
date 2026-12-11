@@ -89,7 +89,8 @@ One skill at a time, each starting from the previous good state, then combined.
 | 1 | Head aiming | Head within a few degrees of target; walking unchanged |
 | 2 | Crouch | Holds commanded height; still walks and takes shoves |
 | 3 | Faster walking | Top speed found; servo load recorded |
-| 4 | Rough ground and slopes | Slope and step-height limits measured |
+| 4 | Rough ground and slopes, by feel | Slope and step-height limits measured |
+| 4b | Elevation traversal, by sight: ramps, thresholds, curbs and steps, using a height map of the ground ahead | Climbs steps the blind walker in stage 4 cannot; places feet on treads, not edges |
 | 5 | Get-up and sit-down (separate policy) | Stands from random lying poses |
 | 6 | Jump (separate policy, experimental) | Leaves the ground and lands standing |
 | 7 | Combine | Switch between walker, get-up and jump; optionally one distilled policy |
@@ -109,7 +110,21 @@ the laptop over WiFi, so it is trained with delayed and occasionally dropped com
 | 11 | Decide where to look | The navigator only sees inside the head's field of view, so it must turn the head to find the target, check corners and look down at steps | Does as well with a narrow view as stage 9 did with a full view |
 | 12 | Take pictures | Mostly a rule, not training: shoot when the target is centred and the head is steady. Keeping the target centred is trained in stages 10-11. | Target in frame in a set share of shots |
 
+| 13 | Semantic navigation | Not reinforcement learning. A map of the home is built as the robot explores, and a ready-made vision-language model labels places and objects in it (kitchen, couch, charger). A request such as "go to the kitchen" or "find my keys" is turned into a goal point for stage 8. | Reaches named places and objects in a simulated home |
+
 Needs stages 1 (head aiming) and 4 (rough ground) first.
+
+**Elevation traversal changes two earlier decisions:**
+
+- *Inputs.* A policy that looks at the ground needs a height-map input from the start, because a policy's inputs
+  cannot be changed later. Stage 0 therefore includes it (all zeros on flat ground), or stage 4b is trained as a
+  teacher with perfect height data and distilled into the final policy.
+- *Parts.* The real robot needs a depth sensor aimed at the ground ahead, and the height map has to be computed
+  close to the walker, not over WiFi, because foot placement cannot wait for a delayed packet. That means more
+  on-board computing than a Raspberry Pi Zero.
+
+*Size limit.* With 15 cm (6 in) legs the realistic targets are ramps, door thresholds and steps of a few
+centimetres (1-2 in). A household stair (17-19 cm, about 7 in) is taller than the leg and stays a version 2 goal.
 
 Two parts are not trained here:
 
