@@ -19,7 +19,8 @@ measured with a capability test, the design is changed, and the two are compared
 | Walking on flat ground (forward, sideways, turning, standing) | Working |
 | Shove recovery up to 0.5 m/s | Working |
 | Sensors needed: IMU + servo feedback; foot switches optional on flat ground | Measured |
-| Knee servo: stock (3.23 N·m, 5.24 rad/s) vs stronger (5.0 N·m, 8.0 rad/s) | Study running |
+| Knee servo: stock (3.23 N·m, 5.24 rad/s) vs stronger (5.0 N·m, 8.0 rad/s) | Stock half done, strong half running |
+| Top walking speed of the small robot | Speed study queued (see below) |
 | Head aiming, crouch, faster walking, rough ground, get-up, jump | Planned (see Skills plan) |
 | Choosing the best body for the parts on hand | Being planned (see Design plan) |
 
@@ -131,7 +132,25 @@ of a few percent are within run-to-run luck.
 | IMU only, 0.5 m/s shoves | 0.35 | 0.31 | 1.31 | 0.5 | 3.0+ |
 | Foot switches, 0.5 m/s shoves | 0.32 | 0.25 | 1.67 | 0.5 | 1.5 |
 
+| Foot switches, 0.5 m/s shoves, +600 iterations (knee study, stock knee) | 0.35 | 0.28 | 1.68 | 0.6 | 1.5 |
+
 Finding: with stock servos the knee is at its torque limit about 30% of the time while walking unloaded.
+
+### Speed study (queued)
+
+Question: how fast can a robot of this size walk, and is the limit the training, the step rhythm or the servo?
+Goal for a house companion: 1.5-2 mph (0.7-0.9 m/s). Today's policies were never asked for more than 0.2 m/s.
+
+`speed_study.ps1` fine-tunes the same walker three ways, commanding forward speeds up to 0.6 m/s (1.3 mph), and
+then tests each up to 1.0 m/s (2.2 mph):
+
+| Variant | Servos | Step cycle |
+|---|---|---|
+| `speed_stock` | Stock (3.23 N·m, 5.24 rad/s) | 0.6 s |
+| `speed_quick_steps` | Stock | 0.45 s |
+| `speed_fast_servo` | Speed-geared what-if (2.2 N·m, 8.0 rad/s) | 0.45 s |
+
+If none reaches the goal, the next step is longer legs, which needs the parametric robot (design topic 5).
 
 ## Setup
 

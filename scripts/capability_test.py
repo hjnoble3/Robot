@@ -45,6 +45,7 @@ def main() -> int:
     own = argparse.ArgumentParser(add_help=False)
     own.add_argument("--out", required=True, help="Path of the JSON report to write.")
     own.add_argument("--payloads", default="", help="Comma-separated payload masses [kg] to try instead of the defaults.")
+    own.add_argument("--forward", default="", help="Comma-separated forward speeds [m/s] to try instead of the defaults.")
     own.add_argument("--label", default="", help="Name of this design variant, stored in the report.")
     own_args, rest = own.parse_known_args(sys.argv[1:])
 
@@ -64,6 +65,8 @@ def main() -> int:
 
     import open_duck_lab.tasks  # noqa: F401  (registers the duck task)
 
+    if own_args.forward:
+        FORWARD[:] = [float(x) for x in own_args.forward.split(",")]
     if own_args.payloads:
         PAYLOADS[:] = [float(x) for x in own_args.payloads.split(",")]
     args_cli = backend._parse_args(rest)
