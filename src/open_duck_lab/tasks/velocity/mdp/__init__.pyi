@@ -1,13 +1,21 @@
-# Copyright (c) 2022-2026, The Isaac Lab Project Developers (https://github.com/isaac-sim/IsaacLab/blob/main/CONTRIBUTORS.md).
-# All rights reserved.
-#
-# SPDX-License-Identifier: BSD-3-Clause
-
 __all__ = [
-    "joint_pos_target_l2",
+    "feet_air_time_biped_any_command",
+    "foot_contact",
+    "foot_load",
+    "gait_contact",
+    "gait_foot_lift",
+    "gait_phase",
+    "stand_still_joint_deviation",
 ]
 
 # Forward stable MDP terms lazily, then override with environment-specific terms below.
 from isaaclab.envs.mdp import *  # noqa: F401, F403
 
-from .rewards import joint_pos_target_l2
+from .observations import foot_contact, foot_load
+from .rewards import (
+    feet_air_time_biped_any_command,
+    gait_contact,
+    gait_foot_lift,
+    gait_phase,
+    stand_still_joint_deviation,
+)

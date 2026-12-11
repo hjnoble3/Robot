@@ -1,136 +1,151 @@
 # open_duck_lab
 
-An installable downstream Isaac Lab task package with a standard uv `src` layout.
+Designing a small walking robot in simulation before buying parts.
 
-The registered tasks are:
-- `OpenDuckLab-Velocity-Open-Duck-Mini`
+The starting point is the [Open Duck Mini v2](https://github.com/apirrone/Open_Duck_Mini). A walking policy is
+trained for a candidate design with reinforcement learning (Isaac Lab on Isaac Sim's PhysX), the result is
+measured with a capability test, the design is changed, and the two are compared.
 
+- **New to this?** Read [LEARNING.md](LEARNING.md): the ideas, the files, the commands, how to read the output.
+- **Choosing parts?** Read [PARTS.md](PARTS.md): kinds of servos, batteries, computers and sensors, and what
+  the datasheet numbers mean.
+- **Every tunable number** is in [duck_params.toml](duck_params.toml).
+- **Every command** goes through `.\duck.ps1` (run it with no arguments for the list).
 
-## Installation
+## Where things stand
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then create the project environment. The default
-environment uses the Newton backend and does not install Isaac Sim:
+| Area | State |
+|---|---|
+| Walking on flat ground (forward, sideways, turning, standing) | Working |
+| Shove recovery up to 0.5 m/s | Working |
+| Sensors needed: IMU + servo feedback; foot switches optional on flat ground | Measured |
+| Knee servo: stock (3.23 N·m, 5.24 rad/s) vs stronger (5.0 N·m, 8.0 rad/s) | Study running |
+| Head aiming, crouch, faster walking, rough ground, get-up, jump | Planned (see Skills plan) |
+| Choosing the best body for the parts on hand | Being planned (see Design plan) |
 
-```bash
-uv sync
+## Design plan
+
+Worked through one topic at a time. Each topic ends with decisions written here.
+
+| # | Topic | Question it answers | Status |
+|---|---|---|---|
+| 1 | Needs | What is the robot for, and what matters most? | Drafted, to confirm |
+| 2 | Parts | Which servos, battery, computer and sensors are available, and what do they weigh? | In discussion |
+| 3 | Score | How are the needs turned into one number per design? | Not started |
+| 4 | Design dials | Which dimensions may change (leg lengths, hip width, scale, part placement)? | Not started |
+| 5 | Parametric robot | Generating the robot model from those dials instead of a fixed file | Not started |
+| 6 | Quick checks | Physics checks that reject bad designs without training | Not started |
+| 7 | Evaluating a design | Fine-tune per design, or one policy that handles many bodies | Not started |
+| 8 | Search | How the next design to try is chosen | Not started |
+| 9 | Confirming the winner | Full training, all skills, margins for real-world losses | Not started |
+
+### Topic 1 - Needs
+
+**Purpose.** A learning platform and companion robot that follows its owner and takes pictures.
+Inspiration: a box-bodied power droid on two legs, a body that is mostly a container for battery and computer.
+
+**Two versions.** A cheap first build at about 40 cm tall, then a more capable, more expensive one.
+
+| Need | Version 1 (cheap, about 40 cm) | Version 2 (later) |
+|---|---|---|
+| Follow a person | At walking pace | Keep up with a jog |
+| Ground | Hard floors, carpet, door thresholds (1-2 cm), gentle outdoor ground | Stairs, rougher outdoor ground |
+| Carry | Head camera, on-board computer, battery, some spare payload | Same, with longer runtime |
+| Skills | Walk, turn, crouch, aim head, get up | Run, climb steps, jump |
+
+**Known tensions** (to be put into numbers by the capability test):
+
+- *Keeping up with a jog.* A relaxed jog is about 2.5 m/s. The stock duck walks at about 0.3 m/s, and its leg
+  length and servo speed cap it near 0.5 m/s. Jogging pace needs longer legs and much faster servos, so it is a
+  version 2 goal. A useful output of the design search: how big and how strong must version 2 be to reach it.
+- *Stairs.* A household stair rises 17-19 cm; the stock leg is about 15 cm long. Not reachable at 40 cm.
+- *Long runtime, computer and payload* all add weight, and the stock knees are already near their limit.
+  Payload capacity is therefore the first thing to design for in version 1.
+
+**What version 1 is scored on, in order:** carries its payload with servo margin; stable and hard to knock
+over; walking speed; crossing thresholds and gentle rough ground; low cost.
+
+### Topic 2 - Parts
+
+Background: [PARTS.md](PARTS.md).
+
+**Proposed brain layout for version 1** (to confirm): the walking policy runs on a small on-board board
+(Raspberry Pi Zero 2 W class); camera vision and following run on the laptop over WiFi, which sends speed and
+head commands. No heavy on-board computer. Limits: works only within WiFi range; the robot must stop and stand
+if the link drops.
+
+_Servo, battery and frame choices go here._
+
+## Skills plan
+
+One skill at a time, each starting from the previous good state, then combined.
+
+| Stage | Skill | Good state before moving on |
+|---|---|---|
+| 0 | Skill-ready walker: inputs for head targets and body height added, commands at zero | Matches today's walking scores |
+| 1 | Head aiming | Head within a few degrees of target; walking unchanged |
+| 2 | Crouch | Holds commanded height; still walks and takes shoves |
+| 3 | Faster walking | Top speed found; servo load recorded |
+| 4 | Rough ground and slopes | Slope and step-height limits measured |
+| 5 | Get-up and sit-down (separate policy) | Stands from random lying poses |
+| 6 | Jump (separate policy, experimental) | Leaves the ground and lands standing |
+| 7 | Combine | Switch between walker, get-up and jump; optionally one distilled policy |
+
+### Behaviours on top of the walker
+
+These are trained as a second, "navigator" policy. It does not move joints. A few times a second it reads where
+the target and obstacles are and outputs the commands the walker already understands: forward speed, sideways
+speed, turn rate, head direction. The walker stays frozen underneath. On the real robot the navigator runs on
+the laptop over WiFi, so it is trained with delayed and occasionally dropped commands.
+
+| Stage | Behaviour | How it is trained | Good state |
+|---|---|---|---|
+| 8 | Go to a point | Random goal positions; reward for progress and for arriving | Reaches goals within a set time, without falling |
+| 9 | Avoid obstacles | Boxes and walls in the way; the navigator sees distances to nearby things | Reaches goals without collisions |
+| 10 | Follow a person | The goal moves like a walking person and must be kept at a set distance | Stays within range of a moving target |
+| 11 | Decide where to look | The navigator only sees inside the head's field of view, so it must turn the head to find the target, check corners and look down at steps | Does as well with a narrow view as stage 9 did with a full view |
+| 12 | Take pictures | Mostly a rule, not training: shoot when the target is centred and the head is steady. Keeping the target centred is trained in stages 10-11. | Target in frame in a set share of shots |
+
+Needs stages 1 (head aiming) and 4 (rough ground) first.
+
+Two parts are not trained here:
+
+- **Recognising a person in camera images.** A ready-made vision model on the laptop does that and reports
+  "person at this direction and distance". In simulation the navigator is given that answer directly.
+- **Turning camera pixels into obstacle distances.** Training on rendered camera images is possible but limits
+  simulation to a few hundred robots on this GPU. Training on distances (as a depth or range sensor would give)
+  keeps thousands. Which real sensor supplies those distances is a parts decision (topic 2).
+
+## Results so far
+
+Each row is one trained policy, scored by `scripts/capability_test.py` on 1,024 robots. Single runs: differences
+of a few percent are within run-to-run luck.
+
+| Policy | Forward (m/s) | Sideways (m/s) | Turn (rad/s) | Shove survived (m/s) | Payload (kg) |
+|---|---|---|---|---|---|
+| IMU only, 0.2 m/s shoves | 0.34 | 0.16 | 1.73 | 0.2 | 1.5 |
+| Foot switches, 0.2 m/s shoves | 0.27 | 0.17 | 1.80 | 0.2 | 2.0 |
+| Foot load cells, 0.2 m/s shoves | 0.28 | 0.24 | 1.69 | 0.2 | 2.0 |
+| IMU only, 0.5 m/s shoves | 0.35 | 0.31 | 1.31 | 0.5 | 3.0+ |
+| Foot switches, 0.5 m/s shoves | 0.32 | 0.25 | 1.67 | 0.5 | 1.5 |
+
+Finding: with stock servos the knee is at its torque limit about 30% of the time while walking unloaded.
+
+## Setup
+
+Requires Isaac Lab 3.0 checked out next to this folder (`..\IsaacLab`), `uv`, and an NVIDIA GPU.
+`pyproject.toml` points at the Isaac Lab checkout with relative paths; update `[tool.uv.sources]` if it moves.
+
+```powershell
+cd C:\isaacsim-projects\open_duck_lab
+.\duck.ps1 test      # 5 iterations, checks everything runs
+.\duck.ps1 train     # full training run
+.\duck.ps1 play      # watch the newest policy
 ```
 
-This project's `pyproject.toml` uses editable relative paths to an Isaac Lab source checkout. Update
-`[tool.uv.sources]` if either directory moves.
+Training logs and checkpoints are written to `logs\` and are not stored in git.
 
-The project forwards every optional extra declared by the Isaac Lab package used to create it, including physics,
-rendering, visualizer, RL, teleoperation, and development features. Inspect `pyproject.toml` for the complete list and
-pass each required extra to `uv run`:
+## Credits
 
-```bash
-# Standalone OV PhysX
-uv run --extra ovphysx isaaclab random_agent --task <TASK_NAME> physics=ovphysx
-
-# Isaac Sim with PhysX and RTX rendering
-uv run --extra isaacsim isaaclab random_agent --task <TASK_NAME> physics=isaacsim_physx
-
-# Isaac Sim with the Rerun visualizer
-uv run --extra isaacsim --extra rerun isaaclab random_agent --task <TASK_NAME> --viz rerun
-```
-
-The `all` extra forwards Isaac Lab's `all` selection. The `ov` extra installs both the `ovphysx` and `ovrtx` runtimes;
-you can also select either independently. Commit `pyproject.toml` and `uv.lock` so collaborators use the same
-environment.
-
-## Run the tasks
-
-Replace the placeholders below with a task listed above and a selected RL library.
-
-```bash
-# List this project's environments and their available presets
-uv run isaaclab list_envs --show_presets
-
-# Exercise an environment without a trained policy
-uv run isaaclab zero_agent --task <TASK_NAME> --num_envs 16
-uv run isaaclab random_agent --task <TASK_NAME> --num_envs 16
-
-# Train and play
-uv run isaaclab train --rl_library <RL_LIBRARY> --task <TASK_NAME>
-uv run isaaclab play --rl_library <RL_LIBRARY> --task <TASK_NAME> --checkpoint latest
-
-# Distributed training
-uv run isaaclab train_multigpu --rl_library <RL_LIBRARY> --task <TASK_NAME> --num_gpus 2
-
-# Benchmark startup, runtime, training, or play
-uv run isaaclab benchmark runtime --task <TASK_NAME> --num_envs 16 --num_steps 1000
-uv run isaaclab benchmark training --rl_library <RL_LIBRARY> --task <TASK_NAME> --max_iterations 10
-```
-
-Use `physics=<PRESET>` to select one of the presets shown by `isaaclab list_envs`.
-
-## Project structure
-
-Task families live in `src/open_duck_lab/tasks`. Within a manager-based family, task-wide MDP terms live in `mdp`, while
-robot-specific scenes, registrations, and agent configurations live in `config/open_duck_mini`. Add another robot by
-creating a sibling of `config/open_duck_mini`; add another task by creating a sibling task-family directory.
-
-## Project assets
-
-Keep project-owned USD files and related data under `src/open_duck_lab/assets/data`. The asset module exposes a
-stable path that works from an editable checkout and an installed wheel:
-
-```python
-from open_duck_lab.assets import OPEN_DUCK_LAB_ASSETS_DIR
-
-robot_usd_path = OPEN_DUCK_LAB_ASSETS_DIR / "robots" / "my_robot.usd"
-```
-
-Keep asset configuration in the `open_duck_lab.assets` package and pass `str(robot_usd_path)` to configuration fields that
-expect a string. USD files are configured for Git LFS by the project's `.gitattributes`; install Git LFS before adding
-large binary assets.
-
-## Development
-
-Run the registration test and code-quality checks through the project environment:
-
-```bash
-uv run pytest
-uv run pre-commit run --all-files
-```
-
-The test helpers under `source/isaaclab_tasks/test` in the Isaac Lab repository are not part of the installed
-`isaaclab_tasks` package. Keep test fixtures in this project and use public Isaac Lab APIs. If you copy
-`env_test_utils.py`, it becomes vendored code whose upstream changes you must track.
-
-To configure VS Code or Cursor, run the `setup_python_env` task or invoke its command directly:
-
-```bash
-uv run isaaclab --editor
-```
-
-The setup command selects the active interpreter and writes a git-ignored `pyrightconfig.json`. The resulting
-configuration inherits the project's checked-in Pyright settings and adds the Isaac Sim extensions, project `src` root,
-and any Isaac Lab packages discovered in the active Python environment. This supports both Pylance in VS Code and
-basedpyright in Cursor.
-
-In VS Code, use Pylance and select the interpreter that ran the setup command. In Cursor, install the
-[basedpyright extension](https://marketplace.visualstudio.com/items?itemName=detachhead.basedpyright) instead of
-Pylance, select the same interpreter, and reload the window. Both language servers read `pyrightconfig.json`.
-
-When using the `isaacsim` extra, include it while generating the editor configuration so the command can discover the
-Isaac Sim installation:
-
-```bash
-uv run --extra isaacsim isaaclab --editor
-```
-
-For an Isaac Sim binaries installation that is not available in the project environment, provide its path explicitly:
-
-```bash
-# Linux
-uv run isaaclab --editor --isaac_path <isaac-sim-path>
-
-# Windows
-uv run isaaclab --editor --isaac_path <isaac-sim-path>
-```
-
-## Troubleshooting
-
-If Pylance or basedpyright cannot resolve modules, confirm that the selected interpreter matches the one used to run the
-setup command, then reload the editor window. To add a missing extension or reduce indexing memory, edit the `extraPaths`
-array in the root `pyrightconfig.json`; remove simulator extension directories that the project does not use.
+Robot model: Open Duck Mini v2 by Antoine Pirrone (Apache-2.0). Servo parameters from Open Duck Playground.
+Project layout generated from the Isaac Lab external-project template.

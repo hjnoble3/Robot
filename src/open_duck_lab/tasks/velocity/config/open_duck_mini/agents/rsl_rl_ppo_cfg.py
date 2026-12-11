@@ -1,28 +1,30 @@
-# Copyright (c) 2022-2026, The Isaac Lab Project Developers (https://github.com/isaac-sim/IsaacLab/blob/main/CONTRIBUTORS.md).
-# All rights reserved.
-#
-# SPDX-License-Identifier: BSD-3-Clause
+"""PPO settings for the Open Duck Mini walking task (based on Isaac Lab's G1 flat-terrain settings).
+
+Tunable values live in ``duck_params.toml`` at the project root.
+"""
 
 from isaaclab.utils import configclass
 
 from isaaclab_rl.rsl_rl import RslRlMLPModelCfg, RslRlOnPolicyRunnerCfg, RslRlPpoAlgorithmCfg
 
+from open_duck_lab.params import P
+
 
 @configclass
 class PPORunnerCfg(RslRlOnPolicyRunnerCfg):
-    num_steps_per_env = 16
-    max_iterations = 150
-    save_interval = 50
-    experiment_name = "cartpole_direct"
-    obs_groups = {"actor": ["policy"], "critic": ["policy"]}
+    num_steps_per_env = P.training.steps_per_iteration
+    max_iterations = P.training.iterations
+    save_interval = P.training.save_every
+    experiment_name = "open_duck_mini_flat"
+    obs_groups = {"actor": ["policy"], "critic": ["critic" if P.sensors.privileged_critic else "policy"]}
     actor = RslRlMLPModelCfg(
-        hidden_dims=[32, 32],
+        hidden_dims=list(P.network.hidden_layers),
         activation="elu",
         obs_normalization=False,
         distribution_cfg=RslRlMLPModelCfg.GaussianDistributionCfg(init_std=1.0),
     )
     critic = RslRlMLPModelCfg(
-        hidden_dims=[32, 32],
+        hidden_dims=list(P.network.hidden_layers),
         activation="elu",
         obs_normalization=False,
     )
@@ -30,10 +32,10 @@ class PPORunnerCfg(RslRlOnPolicyRunnerCfg):
         value_loss_coef=1.0,
         use_clipped_value_loss=True,
         clip_param=0.2,
-        entropy_coef=0.005,
+        entropy_coef=P.training.entropy,
         num_learning_epochs=5,
         num_mini_batches=4,
-        learning_rate=1.0e-3,
+        learning_rate=P.training.learning_rate,
         schedule="adaptive",
         gamma=0.99,
         lam=0.95,
