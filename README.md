@@ -19,7 +19,7 @@ measured with a capability test, the design is changed, and the two are compared
 | Walking on flat ground (forward, sideways, turning, standing) | Working |
 | Shove recovery up to 0.5 m/s | Working |
 | Sensors needed: IMU + servo feedback; foot switches optional on flat ground | Measured |
-| Knee servo: stock (3.23 N·m, 5.24 rad/s) vs stronger (5.0 N·m, 8.0 rad/s) | Stock half done, strong half running |
+| Knee servo: stock (3.23 N·m, 5.24 rad/s) vs stronger (5.0 N·m, 8.0 rad/s) | Done: see results. Knee choice to confirm |
 | Top walking speed of the small robot | Speed study queued (see below) |
 | Head aiming, crouch, faster walking, rough ground, get-up, jump | Planned (see Skills plan) |
 | Choosing the best body for the parts on hand | Being planned (see Design plan) |
@@ -164,8 +164,11 @@ of a few percent are within run-to-run luck.
 | Foot switches, 0.5 m/s shoves | 0.32 | 0.25 | 1.67 | 0.5 | 1.5 |
 
 | Foot switches, 0.5 m/s shoves, +600 iterations (knee study, stock knee) | 0.35 | 0.28 | 1.68 | 0.6 | 1.5 |
+| Same, strong knee (5.0 N·m, 8.0 rad/s) | 0.28 | 0.23 | 1.78 | 0.6 | 3.0+ |
 
 Finding: with stock servos the knee is at its torque limit about 30% of the time while walking unloaded.
+
+Knee study finding: the stronger knee doubles the payload (1.5 kg to 3.0 kg or more, the heaviest tested) and cuts time at the knee torque limit from 26% to 12%. It did not make the robot faster: top forward speed was 0.28 m/s against 0.35 m/s, in a single run each, so that gap may be run-to-run noise. Shove resistance was the same (0.6 m/s).
 
 ### Speed study (queued)
 
