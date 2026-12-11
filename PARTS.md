@@ -156,7 +156,9 @@ between the "laptop" layer and the walker and see how following degrades.
 | Foot switch | Whether each foot is on the ground | Microswitch or pressure pad | Optional on flat ground; expected to help on rough ground |
 | Foot load cell | How much weight is on each foot | Small load cell + amplifier | Optional; no clear gain measured so far |
 | Camera | Pictures; seeing people and obstacles | Raspberry Pi camera, USB webcam, ESP32-CAM | Yes, for following and photos |
-| Distance sensor | Range to obstacles | Time-of-flight sensor | Optional helper for avoiding things |
+| Distance sensor | Range to obstacles | Single-point time-of-flight sensor | Optional helper for avoiding things |
+| Multi-zone distance sensor | A coarse grid of distances (8x8), enough to see a step or ramp ahead | VL53L5CX-class time-of-flight sensor: a few grams, roughly 10-25 USD, read over I2C by a small board | Planned, for stepping over things by sight |
+| Depth camera | A detailed distance image | Intel RealSense, Luxonis OAK-D class: 60-100+ g, 150+ USD, needs a real computer | Not planned for version 1 |
 | Battery monitor | Voltage and current | INA219-class board | Recommended |
 
 Where the IMU sits matters: mount it rigidly on the body, near the centre, and tell the simulation the same

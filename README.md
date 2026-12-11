@@ -89,7 +89,7 @@ One skill at a time, each starting from the previous good state, then combined.
 | 1 | Head aiming | Head within a few degrees of target; walking unchanged |
 | 2 | Crouch | Holds commanded height; still walks and takes shoves |
 | 3 | Faster walking | Top speed found; servo load recorded |
-| 4 | Rough ground and slopes, by feel | Slope and step-height limits measured |
+| 4 | Surfaces and rough ground, by feel: standing and walking on slopes, carpet-like soft ground, slippery floors, bumps and thresholds | Limits measured for each: steepest slope it can stand and walk on, softest and most slippery floor, tallest bump |
 | 4b | Elevation traversal, by sight: ramps, thresholds, curbs and steps, using a height map of the ground ahead | Climbs steps the blind walker in stage 4 cannot; places feet on treads, not edges |
 | 5 | Get-up and sit-down (separate policy) | Stands from random lying poses |
 | 6 | Jump (separate policy, experimental) | Leaves the ground and lands standing |
@@ -119,12 +119,28 @@ Needs stages 1 (head aiming) and 4 (rough ground) first.
 - *Inputs.* A policy that looks at the ground needs a height-map input from the start, because a policy's inputs
   cannot be changed later. Stage 0 therefore includes it (all zeros on flat ground), or stage 4b is trained as a
   teacher with perfect height data and distilled into the final policy.
-- *Parts.* The real robot needs a depth sensor aimed at the ground ahead, and the height map has to be computed
-  close to the walker, not over WiFi, because foot placement cannot wait for a delayed packet. That means more
-  on-board computing than a Raspberry Pi Zero.
+- *Parts.* The real robot needs a sensor that measures the ground ahead, read on the robot, not over WiFi, because
+  foot placement cannot wait for a delayed packet. **Decision: keep it light and cheap.** A multi-zone
+  time-of-flight sensor (VL53L5CX class: an 8x8 grid of distances, a few grams, roughly 10-25 USD) aimed down and
+  forward gives a coarse height map that a Raspberry Pi Zero can read directly. A depth camera would give far more
+  detail but costs and weighs much more and needs a bigger computer. The simulated sensor is built to match the
+  cheap one: 64 distances, noisy, about 15 readings per second.
 
-*Size limit.* With 15 cm (6 in) legs the realistic targets are ramps, door thresholds and steps of a few
+*Size limit (agreed).* With 15 cm (6 in) legs the targets are ramps, door thresholds and steps of a few
 centimetres (1-2 in). A household stair (17-19 cm, about 7 in) is taller than the leg and stays a version 2 goal.
+
+### Surface tests to add to the capability test
+
+| Test | How it is simulated | Reported as |
+|---|---|---|
+| Stand on a slope | Ground tilted in steps, facing uphill, downhill and sideways | Steepest angle held for 10 s |
+| Walk on a slope | Same, walking at 0.1 m/s | Steepest angle walked |
+| Slippery floor | Ground friction lowered in steps | Lowest friction walked without falling |
+| Carpet | Soft, springy, high-friction contact (an approximation: real carpet also snags feet) | Softest setting walked |
+| Bump / threshold | A ridge of increasing height across the path | Tallest ridge crossed |
+
+Today's walker was trained on a hard flat floor with friction 0.6-1.0, so these first measure how far it already
+copes, then stage 4 trains on what it fails.
 
 Two parts are not trained here:
 
