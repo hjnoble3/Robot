@@ -243,8 +243,29 @@ Findings:
 - At top speed the ankle and hip-pitch servos are at their torque or speed limit 15-25% of the time. Those two, still
   stock, are now the limit, not the knee.
 - The payload figures in these runs' `capability.json` are not valid. That trial commands 0.1 m/s, and the
-  speed-trained policies creep below the pass mark at that command without falling, even with 3 kg. `payload_retest.ps1`
-  repeats the trial at 0.5 m/s (`capability_walk.json`).
+  speed-trained policies creep below the pass mark at that command without falling, even with 3 kg.
+
+Payload re-test (`payload_retest.ps1`, `capability_walk.json`): the same policies walking at 0.5 m/s (1.1 mph)
+with extra mass on the body, and shoved at that speed. "Carries" is the heaviest load with 90% or more staying up.
+
+| Variant | Carries | Stay up at 3 kg | Stay up at 4 kg | Shove |
+|---|---|---|---|---|
+| `legs_100` | 2 kg | 86% | 16% | 0.8 m/s |
+| `legs_125` | 3 kg | 96% | 55% | 0.6 m/s |
+| `legs_150` | 3 kg | 100% | 0% | 0.6 m/s |
+| `femur_125` | 3 kg | 98% | 7% | 0.8 m/s |
+| `shin_125` | 4 kg | 97% | 95% | 0.6 m/s |
+| `hips_10mm` | 3 kg | 99% | 88% | 0.8 m/s |
+| `hips_20mm` | 4 kg | 99% | 96% | 0.8 m/s |
+| `steps_040` | 4 kg | 100% | 97% | 0.6 m/s |
+| `steps_035` | 3 kg | 100% | 89% | 0.6 m/s |
+| `legs_100_long` | 2 kg | 49% | 20% | 0.6 m/s |
+| `legs_125_long` | 3 kg | 99% | 73% | 0.8 m/s |
+| `legs_150_long` | 3 kg | 97% | 10% | 0.6 m/s |
+
+- Every variant carries at least 2 kg, about its own weight. Payload is not the tight constraint on flat ground.
+- Wider hips give the most payload without losing shove recovery. Stock legs with stock hips carry the least.
+- Single runs: a one-step difference in "Carries" or "Shove" between two variants is within run-to-run spread.
 ## Setup
 
 Requires Isaac Lab 3.0 checked out next to this folder (`..\IsaacLab`), `uv`, and an NVIDIA GPU.
