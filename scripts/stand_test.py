@@ -45,6 +45,15 @@ SETTLE = 2.0  # [s] ignored at the start while the robot settles from its reset 
 SHOVE_AT = 4.0  # [s]
 STILL_SPEED = 0.05  # [m/s] a robot slower than this over the last 2 s counts as still again
 
+# Heading hold (--face-back): a small controller outside the policy. When the robot faces more than START away
+# from where it faced at the start, it is given a turn command until it is within STOP again. On a real robot
+# the heading would come from the IMU's gyro (or a compass or the camera); the policy itself is unchanged.
+FACE_BACK = False
+FACE_START = math.radians(3.0)
+FACE_STOP = math.radians(1.0)
+FACE_GAIN = 2.0  # [1/s] turn rate asked for per radian of error
+FACE_MIN_RATE, FACE_MAX_RATE = 0.3, 0.8  # [rad/s] below about 0.2 rad/s the policy treats a command as "stand"
+
 # Stage-1 pass marks for the "still" group. The servo figure is a rule of thumb: hobby servos overheat when
 # held much above a third of their stall torque.
 PASS_MARKS = {
@@ -60,7 +69,12 @@ def main() -> int:
     own = argparse.ArgumentParser(add_help=False)
     own.add_argument("--out", required=True, help="Path of the JSON report to write.")
     own.add_argument("--label", default="", help="Name of this design variant, stored in the report.")
+    own.add_argument("--face-back", action="store_true", help="Turn back to the starting heading after a shove.")
     own_args, rest = own.parse_known_args(sys.argv[1:])
+    global FACE_BACK, SECONDS
+    FACE_BACK = own_args.face_back
+    if FACE_BACK:
+        SECONDS = 16.0  # leave time to turn back after the recovery steps
 
     from isaaclab.app import launch_simulation
     from isaaclab.utils.assets import retrieve_file_path
@@ -113,6 +127,7 @@ def main() -> int:
             policy = runner.get_inference_policy(device=env.unwrapped.device)
             report = run_trial(env, policy, groups)
             report["label"] = own_args.label
+            report["face_back"] = FACE_BACK
             report["checkpoint"] = str(checkpoint)
             with open(own_args.out, "w", encoding="utf-8") as f:
                 json.dump(report, f, indent=2)
@@ -158,10 +173,22 @@ def run_trial(env, policy, groups: list) -> dict:
     loaded[:, trunk_ids] += payload.unsqueeze(-1)
     robot.set_masses_index(masses=loaded[:, trunk_ids], body_ids=trunk_ids, env_ids=all_envs)
 
+    hold = {"target": None, "turning": torch.zeros(num_envs, dtype=torch.bool, device=device)}
+
     def hold_commands():
         command_term.is_standing_env[:] = True
         command_term.is_heading_env[:] = False
         command_term.vel_command_b[:] = 0.0
+        if hold["target"] is None:
+            return
+        error = torch.atan2(
+            torch.sin(hold["target"] - robot.data.heading_w.torch), torch.cos(hold["target"] - robot.data.heading_w.torch)
+        )
+        turning = (hold["turning"] & (error.abs() > FACE_STOP)) | (error.abs() > FACE_START)
+        hold["turning"] = turning
+        rate = torch.sign(error) * (FACE_GAIN * error.abs()).clamp(FACE_MIN_RATE, FACE_MAX_RATE)
+        command_term.vel_command_b[:, 2] = torch.where(turning, rate, torch.zeros_like(rate))
+        command_term.is_standing_env[:] = ~turning
 
     env.reset()
     hold_commands()
@@ -180,6 +207,7 @@ def run_trial(env, policy, groups: list) -> dict:
     hip_yaw = robot.data.joint_pos.torch[:, yaw_joint_ids].clone()
     hip_yaw_start = hip_yaw.clone()
     half_time = SETTLE + (SECONDS - SETTLE) / 2.0
+    turn_peak = torch.zeros(num_envs, device=device)  # furthest it faced away from the start [rad]
     yaw, planted, lift_offs, tilt, sway_sq, late_speed = zeros(), zeros(), zeros(), zeros(), zeros(), zeros()
     torque_sq = zeros(len(leg_ids))
     was_down = torch.ones(num_envs, len(foot_ids), dtype=torch.bool, device=device)
@@ -207,6 +235,9 @@ def run_trial(env, policy, groups: list) -> dict:
             feet_start[up] = feet[up]
             hip_yaw_start[up] = hip_yaw[up]
             continue
+        if FACE_BACK and hold["target"] is None:
+            hold["target"] = heading_start.clone()
+        turn_peak = torch.maximum(turn_peak, wrap(heading - heading_start).abs())
         if t < half_time:
             heading_mid[up] = heading[up]
         down = contact_sensor.data.current_contact_time.torch[:, foot_ids] > 0.0
@@ -246,6 +277,8 @@ def run_trial(env, policy, groups: list) -> dict:
                 {
                     "drift_cm": round(100.0 * float(drift[keep].mean()), 2),
                     "turn_deg": round(math.degrees(float(turn[keep].abs().mean())), 2),
+                    "turn_peak_deg": round(math.degrees(float(turn_peak[keep].mean())), 2),
+                    "turn_within_3deg": round(float((turn[keep].abs() < math.radians(3.0)).float().mean()), 3),
                     "turn_signed_deg": round(math.degrees(float(turn[keep].mean())), 2),
                     "turn_late_deg": round(math.degrees(float(turn_late[keep].abs().mean())), 2),
                     "turn_gyro_deg": round(math.degrees(float(yaw[keep].abs().mean())), 2),
@@ -293,6 +326,14 @@ def print_summary(report: dict) -> None:
             f"   {r['servo_joint']} {100 * r['servo_load']:.0f}%   {r['torque_sum_nm']:>6.2f}",
             flush=True,
         )
+    print(f"[stand] facing after a shove (heading hold {'ON' if report.get('face_back') else 'off'}):", flush=True)
+    for r in report["rows"]:
+        if r["kind"] == "shove" and "turn_deg" in r:
+            print(
+                f"[stand]   shove {r['value']:g} m/s: turned up to {r['turn_peak_deg']} deg, ends {r['turn_deg']} deg off,"
+                f" {100 * r['turn_within_3deg']:.0f}% end within 3 deg, drift {r['drift_cm']} cm",
+                flush=True,
+            )
     s = report["rows"][0]
     if "turn_deg" in s:
         print(

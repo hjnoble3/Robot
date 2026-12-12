@@ -75,6 +75,23 @@ was a measurement error: the test added up the simulator's angular-velocity read
 for a body resting on contacts, instead of comparing the heading at the start and end. Open point: with more than
 1 kg on board the knee is above the 35% mark, so a loaded robot would want a straighter standing pose or a stronger knee.
 
+**Facing the same way after a shove (heading hold).** The policy has no sense of direction, so after recovery steps
+it stays facing wherever it ended up. A small controller outside the policy fixes that: when the robot faces more
+than 3° away from its starting direction it is given a turn command until it is within 1° again. No retraining.
+Run it with `.\duck.ps1 stand -FaceBack`.
+
+| Shove | Furthest it turned | Ends off by, no hold | Ends off by, with hold |
+|---|---|---|---|
+| 0.4 m/s | 2.6° | 2.7° | 1.4° |
+| 0.6 m/s | 4.7° | 5.6° | 1.6° |
+| 0.8 m/s | 8.3° | 10.1° | 1.5° |
+| 1.0 m/s | 15.2° | 18.4° | 1.4° |
+
+Every robot that stayed up ended within 3°. The cost is more stepping after a shove (about 10 foot lift-offs against
+3). It does not walk back to where it stood: after a 0.8 m/s shove it ends about 14 cm (5.5 in) away. In simulation
+the heading is exact; on a real robot it comes from the IMU's gyro, which drifts slowly, so a camera landmark or a
+compass would be needed to correct it over minutes. Compasses are unreliable indoors and next to servo motors.
+
 ## Design plan
 
 Worked through one topic at a time. Each topic ends with decisions written here.

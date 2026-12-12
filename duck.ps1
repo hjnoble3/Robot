@@ -12,6 +12,7 @@ param(
     [string]$Checkpoint, # play / capability: a specific model_*.pt file instead of the newest one
     [string]$From,       # train: start from this model_*.pt instead of from scratch (same sensors required)
     [string]$Name,       # train: a short name added to the run folder, e.g. stand_v1
+    [switch]$FaceBack,   # stand: after a shove, turn back to the starting heading (heading hold outside the policy)
     [ValidateSet('light', 'full')]
     [string]$View = 'full'   # play: full = Isaac Sim window, light = simple 3D view (experimental: closed itself in testing)
 )
@@ -159,8 +160,10 @@ switch ($Command) {
         if (-not (Get-Runs)) { throw "Nothing to measure: no runs in $logs. Use: .\duck.ps1 train" }
         if ($physics -ne 'physx') { throw 'This test currently supports physics = "physx" only.' }
         $ck = Resolve-Checkpoint
-        $report = Join-Path $ck.DirectoryName "$Command.json"
-        & $uv @uvRun python "scripts\${Command}_test.py" --task $task --checkpoint $ck.FullName --out $report $preset 2>&1 |
+        $extra = @(); $reportName = $Command
+        if ($FaceBack -and $Command -eq 'stand') { $extra = @('--face-back'); $reportName = 'stand_face_back' }
+        $report = Join-Path $ck.DirectoryName "$reportName.json"
+        & $uv @uvRun python "scripts\${Command}_test.py" --task $task --checkpoint $ck.FullName --out $report @extra $preset 2>&1 |
             Where-Object { "$_" -match "\[$Command\]|Traceback|Error" }
     }
     'graphs' {
