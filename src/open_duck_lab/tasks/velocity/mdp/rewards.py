@@ -170,3 +170,62 @@ def stand_torque(
     torque = asset.data.applied_torque.torch[:, asset_cfg.joint_ids]
     standing = ~_is_moving_command(env, command_name, lin_threshold, ang_threshold)
     return torch.sum(torch.square(torque), dim=1) * standing
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Get-up task
+# ---------------------------------------------------------------------------------------------------------
+
+
+def _upright(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """0 when the body is upside down, 0.5 lying on a side, front or back, 1 when level."""
+    gravity_z = env.scene[asset_cfg.name].data.projected_gravity_b.torch[:, 2]
+    return 0.5 * (1.0 - gravity_z.clamp(-1.0, 1.0))
+
+
+def _height_fraction(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg, lying: float, standing: float) -> torch.Tensor:
+    """Body height as 0 (lying on the floor, ``lying`` [m]) to 1 (standing, ``standing`` [m])."""
+    height = env.scene[asset_cfg.name].data.root_pos_w.torch[:, 2] - env.scene.env_origins[:, 2]
+    return ((height - lying) / (standing - lying)).clamp(0.0, 1.0)
+
+
+def getup_upright(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
+    """Reward turning the body the right way up."""
+    return _upright(env, asset_cfg)
+
+
+def getup_height(
+    env: ManagerBasedRLEnv, lying: float, standing: float, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
+) -> torch.Tensor:
+    """Reward raising the body, counted only as far as it is also the right way up."""
+    return _height_fraction(env, asset_cfg, lying, standing) * _upright(env, asset_cfg)
+
+
+def is_standing(
+    env: ManagerBasedRLEnv, lying: float, standing: float, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
+) -> torch.Tensor:
+    """True where the body is nearly level and nearly at standing height."""
+    return (_upright(env, asset_cfg) > 0.97) & (_height_fraction(env, asset_cfg, lying, standing) > 0.85)
+
+
+def getup_stand_pose(
+    env: ManagerBasedRLEnv,
+    lying: float,
+    standing: float,
+    tolerance: float,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Once standing: reward being in the normal standing pose (1 at the pose, falling off with ``tolerance`` [rad])."""
+    asset = env.scene[asset_cfg.name]
+    deviation = asset.data.joint_pos.torch[:, asset_cfg.joint_ids] - asset.data.default_joint_pos.torch[:, asset_cfg.joint_ids]
+    closeness = torch.exp(-torch.sum(torch.square(deviation), dim=1) / tolerance**2)
+    return closeness * is_standing(env, lying, standing, asset_cfg)
+
+
+def getup_stand_motion(
+    env: ManagerBasedRLEnv, lying: float, standing: float, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
+) -> torch.Tensor:
+    """Once standing: sum of squared joint speeds [rad^2/s^2], so it settles instead of fidgeting."""
+    asset = env.scene[asset_cfg.name]
+    speed = asset.data.joint_vel.torch[:, asset_cfg.joint_ids]
+    return torch.sum(torch.square(speed), dim=1) * is_standing(env, lying, standing, asset_cfg)

@@ -31,6 +31,22 @@ below, and each has a test with a pass mark before the next one starts.
 
 Every stage trains with varied grip, weight and shoves, so the result has a chance of transferring to a real robot.
 
+## Unattended queue
+
+`.\run_queue.ps1` trains the stock robot through the stages one after another without anyone present, tests each
+result against its pass mark, retries a miss once with stronger settings, and writes the outcome to
+[queue_report.md](queue_report.md). `.\run_queue.ps1 -Plan` prints what it will do. Progress is in `queue.log`.
+
+| Part | What it does |
+|---|---|
+| q1 | Stage 2 (standing, shoved), 3 (starts, stops, turns), 4 (walking, shoved), 6 (household ground), 7 (fast walking), each fine-tuned from the last accepted policy |
+| getup | Stage 5: a separate get-up policy trained from scratch (`-Skill getup`) |
+| q2, q3 | The q1 chain again with other random seeds, to show how much of a result is luck |
+
+New tests: `.\duck.ps1 transition` (starts, slow walking, turns on the spot, stops) and `.\duck.ps1 getup`
+(dropped in a random position, share standing after 8 s). New settings: `[commands] resample_seconds`,
+`[terrain] kind = "household"` (thresholds, rug-like bumps, gentle ramps, low steps; the robot walks them blind).
+
 ## Stock baseline
 
 `logs/rsl_rl/open_duck_mini_flat/2026-12-12_12-04-31_stock_baseline`: the stock robot trained for speeds up to

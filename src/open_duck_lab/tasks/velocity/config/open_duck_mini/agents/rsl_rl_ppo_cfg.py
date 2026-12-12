@@ -42,3 +42,11 @@ class PPORunnerCfg(RslRlOnPolicyRunnerCfg):
         desired_kl=0.01,
         max_grad_norm=1.0,
     )
+
+
+@configclass
+class GetupPPORunnerCfg(PPORunnerCfg):
+    """Same learner for the get-up task, logged to its own folder. Critic always gets its own inputs."""
+
+    experiment_name = "open_duck_mini_getup"
+    obs_groups = {"actor": ["policy"], "critic": ["critic"]}

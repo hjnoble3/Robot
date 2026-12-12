@@ -7,7 +7,12 @@ at its default pose by the servos.
 Tunable values live in ``duck_params.toml`` at the project root.
 """
 
+import math
+import os
+from types import SimpleNamespace
+
 import isaaclab.sim as sim_utils
+import isaaclab.terrains as terrains
 from isaaclab.managers import ObservationGroupCfg as ObsGroup
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -31,6 +36,53 @@ S = P.sensors
 FOOT_SENSOR = SceneEntityCfg("contact_forces", body_names=FOOT_BODIES)
 # Settings added after the first runs: a run folder's older duck_params.toml lacks them, and then they are off.
 CLOCK_COMMAND = "base_velocity" if getattr(G, "stop_clock_when_standing", False) else None
+T = getattr(P, "terrain", SimpleNamespace())
+# The flat-floor tests (stand, capability, transition) set OPEN_DUCK_FLAT=1 so that a policy trained on
+# household ground is still measured on the same flat floor as every other policy.
+TERRAIN_KIND = "flat" if os.environ.get("OPEN_DUCK_FLAT") else getattr(T, "kind", "flat")
+
+
+def household_terrain() -> terrains.TerrainGeneratorCfg:
+    """Ground a small robot meets at home: thresholds, rug-like bumps, gentle ramps and low steps.
+
+    Each kind gets harder from row to row (0 = nearly flat, last row = the maximum in [terrain]); robots that
+    walk off their tile move to a harder row, robots that get nowhere move back.
+    """
+    bump = getattr(T, "max_bump_cm", 2.5) / 100.0  # [m] tallest threshold / block / step
+    slope = math.tan(math.radians(getattr(T, "max_slope_deg", 12.0)))  # rise over run
+    size = 6.0
+    platform = 1.2
+    return terrains.TerrainGeneratorCfg(
+        size=(size, size),
+        border_width=6.0,
+        num_rows=8,
+        num_cols=16,
+        horizontal_scale=0.1,
+        vertical_scale=0.005,
+        slope_threshold=None,
+        curriculum=True,
+        sub_terrains={
+            "flat": terrains.MeshPlaneTerrainCfg(proportion=0.15),
+            "threshold": terrains.MeshRailsTerrainCfg(
+                proportion=0.25, rail_height_range=(0.003, bump), rail_thickness_range=(0.03, 0.08), platform_width=platform
+            ),
+            "rough": terrains.MeshRandomGridTerrainCfg(
+                proportion=0.2, grid_width=0.16, grid_height_range=(0.002, bump * 0.8), platform_width=platform
+            ),
+            "ramp_down": terrains.HfPyramidSlopedTerrainCfg(
+                proportion=0.1, slope_range=(0.0, slope), platform_width=platform, border_width=0.25
+            ),
+            "ramp_up": terrains.HfInvertedPyramidSlopedTerrainCfg(
+                proportion=0.1, slope_range=(0.0, slope), platform_width=platform, border_width=0.25
+            ),
+            "steps_down": terrains.MeshPyramidStairsTerrainCfg(
+                proportion=0.1, step_height_range=(0.003, bump), step_width=0.3, platform_width=platform, border_width=0.5
+            ),
+            "steps_up": terrains.MeshInvertedPyramidStairsTerrainCfg(
+                proportion=0.1, step_height_range=(0.003, bump), step_width=0.3, platform_width=platform, border_width=0.5
+            ),
+        },
+    )
 
 
 @configclass
@@ -162,8 +214,16 @@ class OpenDuckMiniFlatEnvCfg(LocomotionVelocityRoughEnvCfg):
         self.scene.robot = replace(OPEN_DUCK_MINI_CFG, prim_path="{ENV_REGEX_NS}/Robot")
         self.scene.num_envs = P.training.num_robots
         self.scene.env_spacing = 1.5
-        self.scene.terrain.terrain_type = "plane"
-        self.scene.terrain.terrain_generator = None
+        if TERRAIN_KIND == "household":
+            self.scene.terrain.terrain_type = "generator"
+            self.scene.terrain.terrain_generator = household_terrain()
+            self.scene.terrain.max_init_terrain_level = getattr(T, "start_level", 1)
+        elif TERRAIN_KIND == "flat":
+            self.scene.terrain.terrain_type = "plane"
+            self.scene.terrain.terrain_generator = None
+            self.curriculum.terrain_levels = None
+        else:
+            raise ValueError(f'duck_params.toml: [terrain] kind must be "flat" or "household", not "{TERRAIN_KIND}"')
         self.scene.terrain.visual_material = None
         self.scene.height_scanner = None
         self.scene.contact_forces.prim_path = "{ENV_REGEX_NS}/Robot/.*"
@@ -183,7 +243,6 @@ class OpenDuckMiniFlatEnvCfg(LocomotionVelocityRoughEnvCfg):
             )
         if S.privileged_critic:
             self.observations.critic = DuckCriticObs()
-        self.curriculum.terrain_levels = None
 
         # -- actions: leg joints only, small offsets around the home pose
         self.actions.joint_pos.joint_names = LEG_JOINTS
@@ -194,6 +253,9 @@ class OpenDuckMiniFlatEnvCfg(LocomotionVelocityRoughEnvCfg):
         self.commands.base_velocity.ranges.lin_vel_y = tuple(P.commands.side_speed)
         self.commands.base_velocity.ranges.ang_vel_z = tuple(P.commands.turn_rate)
         self.commands.base_velocity.rel_standing_envs = P.commands.standing_fraction
+        # how often each robot is given a new command; short times practise starts, stops and turns
+        if getattr(P.commands, "resample_seconds", None):
+            self.commands.base_velocity.resampling_time_range = tuple(P.commands.resample_seconds)
         self.commands.base_velocity.marker_pos_offset = (0.0, 0.0, 0.3)
 
         # -- rewards inherited from the base task

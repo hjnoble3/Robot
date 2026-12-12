@@ -143,6 +143,7 @@ def main() -> int:
     env_cfg.scene.terrain.terrain_type = "generator"
     env_cfg.scene.terrain.terrain_generator = generator
     env_cfg.scene.terrain.max_init_terrain_level = None
+    env_cfg.curriculum.terrain_levels = None  # robots stay on the tile they are given
     if own_args.friction is not None:
         # the ground has friction 1.0 and the two are multiplied, so this is the grip the feet get
         params = env_cfg.events.physics_material.params

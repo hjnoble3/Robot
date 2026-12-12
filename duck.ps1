@@ -5,13 +5,15 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'status', 'test', 'train', 'resume', 'play', 'graphs', 'params', 'runs', 'capability', 'stand', 'terrain')]
+    [ValidateSet('help', 'status', 'test', 'train', 'resume', 'play', 'graphs', 'params', 'runs', 'capability', 'stand', 'terrain', 'transition', 'getup')]
     [string]$Command = 'help',
     [int]$Robots,        # override [training] num_robots for this run
     [int]$Iterations,    # override [training] iterations for this run
     [string]$Checkpoint, # play / capability: a specific model_*.pt file instead of the newest one
     [string]$From,       # train: start from this model_*.pt instead of from scratch (same sensors required)
     [string]$Name,       # train: a short name added to the run folder, e.g. stand_v1
+    [ValidateSet('walk', 'getup')]
+    [string]$Skill = 'walk', # which skill: walk (default) or getup (stand up from the floor)
     [switch]$FaceBack,   # stand: after a shove, turn back to the starting heading (heading hold outside the policy)
     [ValidateSet('light', 'full')]
     [string]$View = 'full'   # play: full = Isaac Sim window, light = simple 3D view (experimental: closed itself in testing)
@@ -20,6 +22,8 @@ $ErrorActionPreference = 'Stop'
 $uv = 'C:\isaacsim-projects\tools\uv-venv\Scripts\uv.exe'
 $task = 'OpenDuckLab-Velocity-Flat-Open-Duck-Mini'
 $logs = Join-Path $PSScriptRoot 'logs\rsl_rl\open_duck_mini_flat'
+if ($Command -eq 'getup') { $Skill = 'getup' }
+if ($Skill -eq 'getup') { $task = 'OpenDuckLab-Getup-Open-Duck-Mini'; $logs = Join-Path $PSScriptRoot 'logs\rsl_rl\open_duck_mini_getup' }
 $params = Join-Path $PSScriptRoot 'duck_params.toml'
 Set-Location $PSScriptRoot
 
@@ -39,6 +43,10 @@ function Show-Help {
   .\duck.ps1 capability   measure a checkpoint: top speed, push and payload limits, servo load
   .\duck.ps1 stand        measure standing: drift, feet planted, servo effort, shoves, payload (stage 1 and 2)
   .\duck.ps1 terrain      measure difficult ground: ramps, steps, thresholds, rough blocks
+  .\duck.ps1 transition   measure starts, slow walking, turns on the spot and stops (stage 3)
+  .\duck.ps1 getup        measure getting up from the floor (stage 5; uses the get-up policy)
+
+  The get-up skill is a separate policy: add  -Skill getup  to train / test / play / runs to work with it.
 
   Options for train / resume / test:
     -Robots 512        simulate this many robots instead of the value in duck_params.toml
@@ -156,7 +164,7 @@ switch ($Command) {
         & $uv @uvRun python scripts\capability_test.py --task $task --checkpoint $ck.FullName --num_envs 1024 --out $report $preset 2>&1 |
             Where-Object { "$_" -match '\[capability\]|Traceback|Error' }
     }
-    { $_ -in 'stand', 'terrain' } {
+    { $_ -in 'stand', 'terrain', 'transition', 'getup' } {
         if (-not (Get-Runs)) { throw "Nothing to measure: no runs in $logs. Use: .\duck.ps1 train" }
         if ($physics -ne 'physx') { throw 'This test currently supports physics = "physx" only.' }
         $ck = Resolve-Checkpoint

@@ -25,6 +25,10 @@ The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must mat
 was trained with.
 """
 
+import os
+
+os.environ["OPEN_DUCK_FLAT"] = "1"  # measure on a flat floor whatever ground the policy was trained on
+
 import warp as wp
 
 wp.config.enable_backward = False
