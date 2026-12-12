@@ -20,8 +20,8 @@ below, and each has a test with a pass mark before the next one starts.
 
 | Stage | Skill | State |
 |---|---|---|
-| 1 | Standing still | In training. The baseline marches on the spot (see below) |
-| 2 | Standing, bumped (a recovery step is allowed) | Measured, not trained |
+| 1 | Standing still | Passed by `stand_v1` (see below) |
+| 2 | Standing, bumped (a recovery step is allowed) | `stand_v1` settles after shoves up to 0.8 m/s; pass mark to agree |
 | 3 | Slow walking, with starts, stops and turns | Walks in every direction; transitions not tested yet |
 | 4 | Walking, bumped | Measured, not trained |
 | 5 | Getting up, and falling safely | Not started |
@@ -50,6 +50,30 @@ Every stage trains with varied grip, weight and shoves, so the result has a chan
 
 Stage 1 pass marks (`scripts/stand_test.py`): 99% stay up, drift under 2 cm in 10 s, both feet down 98% of the
 time, busiest servo under 35% of its torque limit (a rule of thumb for what a hobby servo holds without overheating).
+### Stage 1: standing still (passed)
+
+`stand_v1` (`logs/rsl_rl/open_duck_mini_flat/2026-12-12_12-41-40_stand_v1`) is the stock baseline fine-tuned for
+600 iterations with: the step clock reading zero when told to stand, 25% of robots told to stand (was 10%), and
+penalties while standing for a foot off the ground, joint movement and servo torque (`[rewards] stand_*`).
+
+| Told to stand for 10 s | Baseline | `stand_v1` | Pass mark |
+|---|---|---|---|
+| Stay up | 100% | 100% | 99% |
+| Drift | 9.4 cm | 0.0 cm | 2 cm |
+| Both feet down | 41% of the time | 100% | 98% |
+| Foot lift-offs | 52 | 0 | - |
+| Busiest servo (knee) | 74% of limit | 28% | 35% |
+| Torque summed over the leg servos | 13.0 N·m | 3.0 N·m | - |
+| Knee load with 1 / 2 / 3 kg on board | 78 / 80 / 81% | 36 / 43 / 52% | - |
+| Settles after a shove of | 0.6 m/s | 0.8 m/s (92%); 46% at 1.0 m/s | - |
+
+Walking was not hurt: top speed 0.96 m/s, payload 3 kg, turning 1.6 rad/s. The shove survived while walking slowly
+read 0.6 m/s against 0.8 m/s for the baseline, a one-step difference on single runs.
+
+Open points: the test reports the body turning about 6° in 10 s with the feet planted, which needs a look in the
+viewer; and with more than 1 kg on board the knee is above the 35% mark, so a loaded robot would want a straighter
+standing pose or a stronger knee.
+
 ## Design plan
 
 Worked through one topic at a time. Each topic ends with decisions written here.
