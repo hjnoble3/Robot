@@ -24,3 +24,9 @@ ucode.elf
 
 # generated robot variants (rebuild with make_robot.ps1)
 src/open_duck_lab/assets/data/gen_*/
+
+# unattended queue working files
+queue.log
+queue_state.json
+queue.done
+follow_on.done

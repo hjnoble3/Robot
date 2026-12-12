@@ -25,7 +25,7 @@ How it works
     The queue can be stopped (close the window) and started again: finished attempts are read from
     queue_state.json and not repeated.
 #>
-param([switch]$Plan, [string]$Only = '')
+param([switch]$Plan, [string]$Only = '', [switch]$Library)   # -Library: only define the helper functions (used by follow_on.ps1)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $uv = 'C:\isaacsim-projects\tools\uv-venv\Scripts\uv.exe'
@@ -231,6 +231,7 @@ function Write-Report {
 }
 function Add-Note($text) { $state.notes = @($state.notes) + $text; Write-Queue "NOTE: $text" }
 
+if ($Library) { return }
 # ---------------------------------------------------------------------------------------------------------
 if ($Plan) {
     "Parts: $($parts -join ' -> ')"

@@ -43,6 +43,10 @@ result against its pass mark, retries a miss once with stronger settings, and wr
 | getup | Stage 5: a separate get-up policy trained from scratch (`-Skill getup`) |
 | q2, q3 | The q1 chain again with other random seeds, to show how much of a result is luck |
 
+`.\follow_on.ps1` waits for the queue and then runs three more studies, reported in `follow_on_report.md`: one
+training run from scratch with the final settings (what does training in stages buy?), extra tests on the final
+policy (payload at a brisk walk, heading hold after a shove, slippery floors), and the get-up policy with another seed.
+
 New tests: `.\duck.ps1 transition` (starts, slow walking, turns on the spot, stops) and `.\duck.ps1 getup`
 (dropped in a random position, share standing after 8 s). New settings: `[commands] resample_seconds`,
 `[terrain] kind = "household"` (thresholds, rug-like bumps, gentle ramps, low steps; the robot walks them blind).
