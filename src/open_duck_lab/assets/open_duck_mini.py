@@ -5,6 +5,7 @@ Servo parameters and the home pose come from the author's training model in Open
 (``xmls/open_duck_mini_v2.xml`` class ``sts3215`` and the ``home`` keyframe).
 """
 
+import json
 from types import SimpleNamespace
 
 from isaaclab_newton.sim.schemas import NewtonArticulationCfg
@@ -57,9 +58,16 @@ _KNEE_SERVO.update({_SERVO_KEYS[k]: v for k, v in vars(getattr(P, "servo_knee", 
 KNEE_TORQUE_LIMIT = _KNEE_SERVO["effort_limit_sim"]  # [N*m]
 KNEE_SPEED_LIMIT = _KNEE_SERVO["velocity_limit_sim"]  # [rad/s]
 
+# Robot model: the stock duck unless duck_params.toml has  [body] model = "<folder under assets/data>".
+# Variants are built by make_robot.ps1, which also records the height to spawn them at.
+MODEL = getattr(getattr(P, "body", SimpleNamespace()), "model", "open_duck_mini_v2")
+_MODEL_DIR = OPEN_DUCK_LAB_ASSETS_DIR / MODEL
+_INFO_FILE = _MODEL_DIR / "model_info.json"
+SPAWN_HEIGHT = json.loads(_INFO_FILE.read_text())["spawn_height"] if _INFO_FILE.exists() else 0.16  # [m]
+
 OPEN_DUCK_MINI_CFG = ArticulationCfg(
     spawn=sim_utils.UsdFileCfg(
-        usd_path=str(OPEN_DUCK_LAB_ASSETS_DIR / "open_duck_mini_v2" / "open_duck_mini_v2.usda"),
+        usd_path=str(_MODEL_DIR / "open_duck_mini_v2.usda"),
         activate_contact_sensors=True,
         rigid_props=PhysxRigidBodyCfg(
             disable_gravity=False,
@@ -80,7 +88,7 @@ OPEN_DUCK_MINI_CFG = ArticulationCfg(
         ensure_drives_exist=True,
     ),
     init_state=ArticulationCfg.InitialStateCfg(
-        pos=(0.0, 0.0, 0.16),  # [m] home keyframe is 0.15; small margin so the feet start above the ground
+        pos=(0.0, 0.0, SPAWN_HEIGHT),  # [m] stock: home keyframe is 0.15; small margin so the feet start above the ground
         joint_pos={
             "left_hip_yaw": 0.002,
             "left_hip_roll": 0.053,
