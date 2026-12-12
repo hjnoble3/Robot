@@ -50,6 +50,7 @@ STILL_SPEED = 0.05  # [m/s] a robot slower than this over the last 2 s counts as
 PASS_MARKS = {
     "stayed_up": (">=", 0.99),
     "drift_cm": ("<=", 2.0),
+    "turn_deg": ("<=", 1.0),
     "feet_planted": (">=", 0.98),
     "servo_load": ("<=", 0.35),
 }
@@ -169,6 +170,16 @@ def run_trial(env, policy, groups: list) -> dict:
     zeros = lambda *shape: torch.zeros(num_envs, *shape, device=device)  # noqa: E731
     position = robot.data.root_pos_w.torch[:, :2].clone()  # last position while still up
     start = position.clone()  # position at the start of the measured window
+    robot_foot_ids, _ = robot.find_bodies(FOOT_BODIES)
+    yaw_joint_ids = [leg_ids[i] for i, name in enumerate(leg_names) if "yaw" in name]
+    wrap = lambda a: torch.atan2(torch.sin(a), torch.cos(a))  # noqa: E731
+    heading = robot.data.heading_w.torch.clone()  # last heading while still up
+    heading_start, heading_mid = heading.clone(), heading.clone()
+    feet = robot.data.body_pos_w.torch[:, robot_foot_ids, :2].clone()
+    feet_start = feet.clone()
+    hip_yaw = robot.data.joint_pos.torch[:, yaw_joint_ids].clone()
+    hip_yaw_start = hip_yaw.clone()
+    half_time = SETTLE + (SECONDS - SETTLE) / 2.0
     yaw, planted, lift_offs, tilt, sway_sq, late_speed = zeros(), zeros(), zeros(), zeros(), zeros(), zeros()
     torque_sq = zeros(len(leg_ids))
     was_down = torch.ones(num_envs, len(foot_ids), dtype=torch.bool, device=device)
@@ -187,9 +198,17 @@ def run_trial(env, policy, groups: list) -> dict:
         fell |= base.termination_manager.terminated.clone()
         up = ~fell
         position[up] = robot.data.root_pos_w.torch[up, :2]
+        heading[up] = robot.data.heading_w.torch[up]
+        feet[up] = robot.data.body_pos_w.torch[up][:, robot_foot_ids, :2]
+        hip_yaw[up] = robot.data.joint_pos.torch[up][:, yaw_joint_ids]
         if t < SETTLE:
             start[up] = position[up]
+            heading_start[up] = heading[up]
+            feet_start[up] = feet[up]
+            hip_yaw_start[up] = hip_yaw[up]
             continue
+        if t < half_time:
+            heading_mid[up] = heading[up]
         down = contact_sensor.data.current_contact_time.torch[:, foot_ids] > 0.0
         lift_offs += (was_down & ~down).sum(dim=1) * up
         was_down = down
@@ -208,6 +227,10 @@ def run_trial(env, policy, groups: list) -> dict:
     torque_rms = (torque_sq / count).sqrt()  # [N*m] per joint
     still_again = (~fell) & (late_speed / max(late_samples, 1) < STILL_SPEED)
     drift = (position - start).norm(dim=1)
+    turn = wrap(heading - heading_start)  # true change of heading [rad], signed
+    turn_late = wrap(heading - heading_mid)  # the part of it that happened in the second half
+    foot_slip = (feet - feet_start).norm(dim=2).mean(dim=1)  # how far the feet moved over the floor [m]
+    hip_twist = (hip_yaw - hip_yaw_start).abs().mean(dim=1)  # how far the hip-yaw joints moved [rad]
 
     rows = []
     for i, (kind, value) in enumerate(groups):
@@ -222,7 +245,12 @@ def run_trial(env, policy, groups: list) -> dict:
             row.update(
                 {
                     "drift_cm": round(100.0 * float(drift[keep].mean()), 2),
-                    "turn_deg": round(math.degrees(float(yaw[keep].abs().mean())), 2),
+                    "turn_deg": round(math.degrees(float(turn[keep].abs().mean())), 2),
+                    "turn_signed_deg": round(math.degrees(float(turn[keep].mean())), 2),
+                    "turn_late_deg": round(math.degrees(float(turn_late[keep].abs().mean())), 2),
+                    "turn_gyro_deg": round(math.degrees(float(yaw[keep].abs().mean())), 2),
+                    "foot_slip_cm": round(100.0 * float(foot_slip[keep].mean()), 2),
+                    "hip_yaw_deg": round(math.degrees(float(hip_twist[keep].mean())), 2),
                     "feet_planted": round(float((planted[keep] / count).mean()), 3),
                     "lift_offs": round(float(lift_offs[keep].mean()), 2),
                     "tilt_deg": round(math.degrees(float((tilt[keep] / count).mean())), 2),
@@ -263,6 +291,13 @@ def print_summary(report: dict) -> None:
             f"[stand] {name:<12} {100 * r['stayed_up']:>5.0f}%  {100 * r['settled']:>5.0f}%  {r['drift_cm']:>8.1f} {r['turn_deg']:>9.1f}"
             f" {100 * r['feet_planted']:>6.0f}% {r['lift_offs']:>9.1f} {r['tilt_deg']:>9.1f} {r['sway_deg_s']:>10.1f}"
             f"   {r['servo_joint']} {100 * r['servo_load']:.0f}%   {r['torque_sum_nm']:>6.2f}",
+            flush=True,
+        )
+    s = report["rows"][0]
+    if "turn_deg" in s:
+        print(
+            f"[stand] turning while still: {s['turn_deg']} deg in total (signed {s['turn_signed_deg']}), {s['turn_late_deg']} deg of it in"
+            f" the second half; feet slid {s['foot_slip_cm']} cm; hip-yaw joints moved {s['hip_yaw_deg']} deg",
             flush=True,
         )
     stage = report["stage_1"]

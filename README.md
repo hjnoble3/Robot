@@ -70,9 +70,10 @@ penalties while standing for a foot off the ground, joint movement and servo tor
 Walking was not hurt: top speed 0.96 m/s, payload 3 kg, turning 1.6 rad/s. The shove survived while walking slowly
 read 0.6 m/s against 0.8 m/s for the baseline, a one-step difference on single runs.
 
-Open points: the test reports the body turning about 6° in 10 s with the feet planted, which needs a look in the
-viewer; and with more than 1 kg on board the knee is above the 35% mark, so a loaded robot would want a straighter
-standing pose or a stronger knee.
+Turning while standing: 0.1° in 10 s, with the feet sliding 0.01 cm (pass mark 1°). An earlier figure of about 6°
+was a measurement error: the test added up the simulator's angular-velocity readout, which is slightly non-zero
+for a body resting on contacts, instead of comparing the heading at the start and end. Open point: with more than
+1 kg on board the knee is above the 35% mark, so a loaded robot would want a straighter standing pose or a stronger knee.
 
 ## Design plan
 
