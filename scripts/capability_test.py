@@ -46,6 +46,7 @@ def main() -> int:
     own.add_argument("--out", required=True, help="Path of the JSON report to write.")
     own.add_argument("--payloads", default="", help="Comma-separated payload masses [kg] to try instead of the defaults.")
     own.add_argument("--forward", default="", help="Comma-separated forward speeds [m/s] to try instead of the defaults.")
+    own.add_argument("--walk-speed", type=float, default=None, help="Forward speed [m/s] commanded during the push and payload trials.")
     own.add_argument("--label", default="", help="Name of this design variant, stored in the report.")
     own_args, rest = own.parse_known_args(sys.argv[1:])
 
@@ -67,6 +68,9 @@ def main() -> int:
 
     if own_args.forward:
         FORWARD[:] = [float(x) for x in own_args.forward.split(",")]
+    if own_args.walk_speed is not None:
+        global WALK_SPEED
+        WALK_SPEED = own_args.walk_speed
     if own_args.payloads:
         PAYLOADS[:] = [float(x) for x in own_args.payloads.split(",")]
     args_cli = backend._parse_args(rest)
@@ -213,7 +217,7 @@ def run_trials(env, policy) -> dict:
     def group_of(count: int) -> torch.Tensor:
         return all_envs % count
 
-    report: dict = {"robots": num_envs, "pass_share": PASS, "trained_commands": vars(P.commands)}
+    report: dict = {"robots": num_envs, "pass_share": PASS, "walk_speed": WALK_SPEED, "trained_commands": vars(P.commands)}
 
     # -- speed ----------------------------------------------------------------------------------------
     conditions = (

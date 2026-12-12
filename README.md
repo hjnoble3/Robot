@@ -20,7 +20,7 @@ measured with a capability test, the design is changed, and the two are compared
 | Shove recovery up to 0.5 m/s | Working |
 | Sensors needed: IMU + servo feedback; foot switches optional on flat ground | Measured |
 | Knee servo: stock (3.23 N·m, 5.24 rad/s) vs stronger (5.0 N·m, 8.0 rad/s) | Done: see results. Knee choice to confirm |
-| Top walking speed of the small robot | 0.77 m/s (1.7 mph) on stock servos with quicker steps; see speed study |
+| Top walking speed of the small robot | About 1.0 m/s (2.2 mph) with the stronger knee, trained for speed; see leg study |
 | Head aiming, crouch, faster walking, rough ground, get-up, jump | Planned (see Skills plan) |
 | Choosing the best body for the parts on hand | Being planned (see Design plan) |
 
@@ -204,8 +204,47 @@ Findings:
 - Above the top speed the robots start to fall rather than level off, so the usable speed is a little below these figures.
 - Backward (0.2 m/s) and sideways (0.25 m/s) speeds did not change; they were not trained for speed.
 
-Next: longer legs with the stronger knee (design topic 4), and an even quicker step cycle.
+Next: longer legs with the stronger knee (design topic 4), and an even quicker step cycle. Both done below.
 
+### Leg, hip and step-rhythm study (done)
+
+Question: with the stronger knee (5.0 N·m, 8.0 rad/s), do longer legs, wider hips or quicker steps make the small
+robot faster or sturdier?
+
+`leg_study.ps1` and `overnight_study.ps1` fine-tuned `speed_quick_steps` for 600 iterations per variant, commanding
+forward speeds up to 0.9 m/s (2.0 mph), then tested up to 1.4 m/s. Robot variants come from `make_robot.ps1`.
+One run each, 1,024 robots per test. "Top forward" is the fastest speed at which 90% or more stay up.
+
+| Variant | Change | Weight | Top forward | Sideways | Turning | Shove |
+|---|---|---|---|---|---|---|
+| `legs_100` | Stock legs (control) | 2.06 kg | 0.99 m/s (2.2 mph) | 0.26 m/s | 1.57 rad/s | 0.8 m/s |
+| `legs_125` | Both leg segments 25% longer | 2.11 kg | 1.06 m/s (2.4 mph) | 0.30 m/s | 1.84 rad/s | 0.8 m/s |
+| `legs_150` | Both leg segments 50% longer | 2.15 kg | 1.06 m/s (2.4 mph) | 0.36 m/s | 1.92 rad/s | 0.8 m/s |
+| `femur_125` | Upper leg only 25% longer | 2.10 kg | 1.03 m/s (2.3 mph) | 0.25 m/s | 1.86 rad/s | 0.8 m/s |
+| `shin_125` | Lower leg only 25% longer | 2.07 kg | 1.00 m/s (2.2 mph) | 0.27 m/s | 1.72 rad/s | 0.8 m/s |
+| `hips_10mm` | Hips 1 cm wider each side | 2.06 kg | 0.99 m/s (2.2 mph) | 0.24 m/s | 1.73 rad/s | 0.8 m/s |
+| `hips_20mm` | Hips 2 cm wider each side | 2.06 kg | 0.99 m/s (2.2 mph) | 0.24 m/s | 1.72 rad/s | 0.8 m/s |
+| `steps_040` | Stock legs, 0.40 s step cycle | 2.06 kg | 1.00 m/s (2.2 mph) | 0.25 m/s | 1.63 rad/s | 0.8 m/s |
+| `steps_035` | Stock legs, 0.35 s step cycle | 2.06 kg | 1.03 m/s (2.3 mph) | 0.28 m/s | 1.66 rad/s | 0.8 m/s |
+| `legs_100_long` | `legs_100` + 1,000 iterations | 2.06 kg | 1.03 m/s (2.3 mph) | 0.25 m/s | 1.78 rad/s | 0.6 m/s |
+| `legs_125_long` | `legs_125` + 1,000 iterations | 2.11 kg | 1.04 m/s (2.3 mph) | 0.31 m/s | 1.93 rad/s | 0.6 m/s |
+| `legs_150_long` | `legs_150` + 1,000 iterations | 2.15 kg | 1.05 m/s (2.4 mph) | 0.23 m/s | 2.11 rad/s | 0.6 m/s |
+
+Findings:
+
+- Every variant reaches about 1.0 m/s (2.2 mph), above the 1.5-2 mph house goal. The step from 0.77 to 1.0 m/s came
+  from the stronger knee plus training for higher speeds, not from the body changes.
+- Longer legs add little top speed: about 7% for 25% longer, and nothing more at 50%. The spread between variants
+  (0.99-1.06 m/s) is close to what repeat runs of one design would give, so only the leg-length trend is worth trusting.
+- Longer legs do help sideways speed and turning.
+- Wider hips and quicker step cycles changed nothing measurable on flat ground.
+- 1,000 more iterations did not raise top speed, and shove recovery dropped from 0.8 to 0.6 m/s. The 600-iteration
+  policies are the ones to keep.
+- At top speed the ankle and hip-pitch servos are at their torque or speed limit 15-25% of the time. Those two, still
+  stock, are now the limit, not the knee.
+- The payload figures in these runs' `capability.json` are not valid. That trial commands 0.1 m/s, and the
+  speed-trained policies creep below the pass mark at that command without falling, even with 3 kg. `payload_retest.ps1`
+  repeats the trial at 0.5 m/s (`capability_walk.json`).
 ## Setup
 
 Requires Isaac Lab 3.0 checked out next to this folder (`..\IsaacLab`), `uv`, and an NVIDIA GPU.
