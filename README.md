@@ -20,7 +20,7 @@ measured with a capability test, the design is changed, and the two are compared
 | Shove recovery up to 0.5 m/s | Working |
 | Sensors needed: IMU + servo feedback; foot switches optional on flat ground | Measured |
 | Knee servo: stock (3.23 N·m, 5.24 rad/s) vs stronger (5.0 N·m, 8.0 rad/s) | Done: see results. Knee choice to confirm |
-| Top walking speed of the small robot | Speed study queued (see below) |
+| Top walking speed of the small robot | 0.77 m/s (1.7 mph) on stock servos with quicker steps; see speed study |
 | Head aiming, crouch, faster walking, rough ground, get-up, jump | Planned (see Skills plan) |
 | Choosing the best body for the parts on hand | Being planned (see Design plan) |
 
@@ -181,21 +181,30 @@ Finding: with stock servos the knee is at its torque limit about 30% of the time
 
 Knee study finding: the stronger knee doubles the payload (1.5 kg to 3.0 kg or more, the heaviest tested) and cuts time at the knee torque limit from 26% to 12%. It did not make the robot faster: top forward speed was 0.28 m/s against 0.35 m/s, in a single run each, so that gap may be run-to-run noise. Shove resistance was the same (0.6 m/s).
 
-### Speed study (queued)
+### Speed study (done)
 
 Question: how fast can a robot of this size walk, and is the limit the training, the step rhythm or the servo?
-Goal for a house companion: 1.5-2 mph (0.7-0.9 m/s). Today's policies were never asked for more than 0.2 m/s.
+Goal for a house companion: 1.5-2 mph (0.7-0.9 m/s).
 
-`speed_study.ps1` fine-tunes the same walker three ways, commanding forward speeds up to 0.6 m/s (1.3 mph), and
-then tests each up to 1.0 m/s (2.2 mph):
+`speed_study.ps1` fine-tuned the foot-switch walker for 600 iterations three ways, commanding forward speeds up to
+0.6 m/s (1.3 mph), then tested each up to 1.0 m/s (2.2 mph). One run each, 1,024 robots per test.
 
-| Variant | Servos | Step cycle |
-|---|---|---|
-| `speed_stock` | Stock (3.23 N·m, 5.24 rad/s) | 0.6 s |
-| `speed_quick_steps` | Stock | 0.45 s |
-| `speed_fast_servo` | Speed-geared what-if (2.2 N·m, 8.0 rad/s) | 0.45 s |
+| Variant | Servos | Step cycle | Top forward | Payload | Shove | Knee at torque limit |
+|---|---|---|---|---|---|---|
+| Before (knee study, stock) | Stock (3.23 N·m, 5.24 rad/s) | 0.6 s | 0.35 m/s (0.8 mph) | 1.5 kg | 0.6 m/s | 26% |
+| `speed_stock` | Stock | 0.6 s | 0.66 m/s (1.5 mph) | 2.0 kg | 0.6 m/s | 22% |
+| `speed_quick_steps` | Stock | 0.45 s | 0.77 m/s (1.7 mph) | 2.0 kg | 0.6 m/s | 10% |
+| `speed_fast_servo` | Speed-geared what-if (2.2 N·m, 8.0 rad/s) | 0.45 s | 0.67 m/s (1.5 mph) | 3.0 kg+ | 0.6 m/s | 45% |
 
-If none reaches the goal, the next step is longer legs, which needs the parametric robot (design topic 5).
+Findings:
+
+- Most of the gain came from simply training for speed; the earlier policies were never asked for more than 0.2 m/s.
+- Quicker steps on stock servos gave the best result, 1.7 mph, with the knee under less strain. That is inside the house goal with no hardware change.
+- The speed-geared servo did not help. Its speed limit is rarely reached (3% of the time) but its knee is at the torque limit 45% of the time: on this robot the legs run out of torque before they run out of speed.
+- Above the top speed the robots start to fall rather than level off, so the usable speed is a little below these figures.
+- Backward (0.2 m/s) and sideways (0.25 m/s) speeds did not change; they were not trained for speed.
+
+Next: longer legs with the stronger knee (design topic 4), and an even quicker step cycle.
 
 ## Setup
 
