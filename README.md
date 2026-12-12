@@ -266,6 +266,47 @@ with extra mass on the body, and shoved at that speed. "Carries" is the heaviest
 - Every variant carries at least 2 kg, about its own weight. Payload is not the tight constraint on flat ground.
 - Wider hips give the most payload without losing shove recovery. Stock legs with stock hips carry the least.
 - Single runs: a one-step difference in "Carries" or "Shove" between two variants is within run-to-run spread.
+### Difficult-ground test (done)
+
+Question: where does the flat-floor walker stop coping, and does the body shape move that point?
+
+`terrain_test.ps1` puts 60 robots on each tile of a strip of fixed-difficulty ground (`scripts/terrain_test.py`),
+walks them at 0.3 m/s for 10 s, then repeats with a stop-and-stand. The policies have only ever trained on a flat
+hard floor and cannot sense the ground ahead. Figures are the share of robots still up after the walk.
+
+| Ground | Level | `legs_100` | `legs_125` | `legs_150` | `femur_125` | `shin_125` | `hips_20mm` |
+|---|---|---|---|---|---|---|---|
+| Ramp down | 5° | 98% | 98% | 98% | 93% | 100% | 100% |
+| Ramp down | 10° | 83% | 92% | 95% | 85% | 87% | 73% |
+| Ramp down | 15° | 5% | 22% | 8% | 8% | 3% | 13% |
+| Ramp up | 10° | 97% | 100% | 100% | 97% | 98% | 100% |
+| Ramp up | 20° | 97% | 97% | 95% | 92% | 83% | 95% |
+| Ramp up | 30° | 57% | 75% | 65% | 82% | 42% | 73% |
+| Stairs down | 2 cm | 95% | 100% | 97% | 95% | 88% | 95% |
+| Stairs down | 3 cm | 68% | 48% | 73% | 57% | 43% | 53% |
+| Stairs down | 4 cm | 17% | 20% | 42% | 15% | 22% | 20% |
+| Stairs up | 1 cm | 97% | 98% | 90% | 95% | 93% | 98% |
+| Stairs up | 2 cm | 67% | 75% | 92% | 68% | 33% | 55% |
+| Stairs up | 3 cm | 0% | 3% | 12% | 3% | 2% | 2% |
+| Threshold | 2 cm | 90% | 93% | 98% | 95% | 62% | 93% |
+| Threshold | 3 cm | 23% | 17% | 53% | 35% | 8% | 40% |
+| Threshold | 4 cm | 5% | 2% | 0% | 5% | 0% | 7% |
+| Rough blocks | ±1 cm | 85% | 95% | 98% | 98% | 93% | 92% |
+| Rough blocks | ±2 cm | 10% | 38% | 50% | 23% | 20% | 23% |
+| Rough blocks | ±3 cm | 0% | 3% | 3% | 5% | 3% | 2% |
+
+Findings:
+
+- Every body fails at about the same place: ramps down steeper than 10°, steps of 3 cm, thresholds of 3 cm,
+  rough ground of ±2 cm. The policy, not the body, sets these limits.
+- Going uphill the robots stay up but barely climb: about 1.1 m in 10 s on anything steeper than 10°, against
+  3.2 m on the flat. Going downhill they speed up and run away before falling.
+- The 50% longer legs are a little better on steps, thresholds and rough blocks. The longer lower leg alone is the
+  worst. Wider hips made no clear difference.
+- With 60 robots per tile, differences under about 15 points are noise.
+- Slippery flat floor (`terrain_grip_*.json`): nobody fell down to a grip of 0.2, but the distance walked jumps
+  around between grip levels with no pattern. Those figures need checking before they are used.
+- Not tested: soft ground (carpet). Real household stairs (about 18 cm) are as tall as this robot's hips.
 ## Setup
 
 Requires Isaac Lab 3.0 checked out next to this folder (`..\IsaacLab`), `uv`, and an NVIDIA GPU.
