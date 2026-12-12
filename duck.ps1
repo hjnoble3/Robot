@@ -5,12 +5,13 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'status', 'test', 'train', 'resume', 'play', 'graphs', 'params', 'runs', 'capability')]
+    [ValidateSet('help', 'status', 'test', 'train', 'resume', 'play', 'graphs', 'params', 'runs', 'capability', 'stand', 'terrain')]
     [string]$Command = 'help',
     [int]$Robots,        # override [training] num_robots for this run
     [int]$Iterations,    # override [training] iterations for this run
     [string]$Checkpoint, # play / capability: a specific model_*.pt file instead of the newest one
     [string]$From,       # train: start from this model_*.pt instead of from scratch (same sensors required)
+    [string]$Name,       # train: a short name added to the run folder, e.g. stand_v1
     [ValidateSet('light', 'full')]
     [string]$View = 'full'   # play: full = Isaac Sim window, light = simple 3D view (experimental: closed itself in testing)
 )
@@ -35,6 +36,8 @@ function Show-Help {
   .\duck.ps1 graphs    open TensorBoard with reward curves (http://localhost:6006)
   .\duck.ps1 runs      list training runs and their checkpoints
   .\duck.ps1 capability   measure a checkpoint: top speed, push and payload limits, servo load
+  .\duck.ps1 stand        measure standing: drift, feet planted, servo effort, shoves, payload (stage 1 and 2)
+  .\duck.ps1 terrain      measure difficult ground: ramps, steps, thresholds, rough blocks
 
   Options for train / resume / test:
     -Robots 512        simulate this many robots instead of the value in duck_params.toml
@@ -47,7 +50,7 @@ function Show-Help {
     -Robots 16         show this many robots (default 4; fewer = smoother)
     -View light        simple 3D viewer (experimental; it closed itself when tested on this laptop)
 
-  Option for play / capability:
+  Option for play / capability / stand / terrain:
     -Checkpoint logs\rsl_rl\open_duck_mini_flat\<run>\model_1999.pt    watch that file instead of the newest
 
   Typical loop:  edit params -> train -> graphs -> play -> adjust params -> train again
@@ -125,7 +128,12 @@ switch ($Command) {
     'train'  {
         Show-GpuState; $o = Get-Overrides
         if ($From) { $o += '--checkpoint', (Resolve-Path $From).Path; Write-Host "Starting from $From" }
+        if ($Name) { $o += '--run_name', $Name }
+        $before = @(Get-Runs).Name
         & $uv @uvRun isaaclab train --rl_library rsl_rl --task $task @o $preset
+        # keep the settings with the run, so play and the tests use the ones it was trained with
+        $new = Get-Runs | Where-Object { $_.Name -notin $before } | Select-Object -Last 1
+        if ($new) { Copy-Item $(if ($env:OPEN_DUCK_PARAMS) { $env:OPEN_DUCK_PARAMS } else { $params }) (Join-Path $new.FullName 'duck_params.toml') }
     }
     'resume' {
         if (-not (Get-Runs)) { throw "Nothing to resume: no runs in $logs. Use: .\duck.ps1 train" }
@@ -146,6 +154,14 @@ switch ($Command) {
         $report = Join-Path $ck.DirectoryName 'capability.json'
         & $uv @uvRun python scripts\capability_test.py --task $task --checkpoint $ck.FullName --num_envs 1024 --out $report $preset 2>&1 |
             Where-Object { "$_" -match '\[capability\]|Traceback|Error' }
+    }
+    { $_ -in 'stand', 'terrain' } {
+        if (-not (Get-Runs)) { throw "Nothing to measure: no runs in $logs. Use: .\duck.ps1 train" }
+        if ($physics -ne 'physx') { throw 'This test currently supports physics = "physx" only.' }
+        $ck = Resolve-Checkpoint
+        $report = Join-Path $ck.DirectoryName "$Command.json"
+        & $uv @uvRun python "scripts\${Command}_test.py" --task $task --checkpoint $ck.FullName --out $report $preset 2>&1 |
+            Where-Object { "$_" -match "\[$Command\]|Traceback|Error" }
     }
     'graphs' {
         if (-not (Get-Runs)) { throw "No runs to graph yet in $logs." }

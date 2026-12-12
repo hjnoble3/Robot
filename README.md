@@ -14,16 +14,42 @@ measured with a capability test, the design is changed, and the two are compared
 
 ## Where things stand
 
-| Area | State |
-|---|---|
-| Walking on flat ground (forward, sideways, turning, standing) | Working |
-| Shove recovery up to 0.5 m/s | Working |
-| Sensors needed: IMU + servo feedback; foot switches optional on flat ground | Measured |
-| Knee servo: stock (3.23 N·m, 5.24 rad/s) vs stronger (5.0 N·m, 8.0 rad/s) | Done: see results. Knee choice to confirm |
-| Top walking speed of the small robot | About 1.0 m/s (2.2 mph) with the stronger knee, trained for speed; see leg study |
-| Head aiming, crouch, faster walking, rough ground, get-up, jump | Planned (see Skills plan) |
-| Choosing the best body for the parts on hand | Being planned (see Design plan) |
+The project is on the stock Open Duck Mini v2: stock body, stock servo on every joint. Earlier body and servo
+experiments are archived in `experiments/` (results further down). Skills are trained one at a time, in the order
+below, and each has a test with a pass mark before the next one starts.
 
+| Stage | Skill | State |
+|---|---|---|
+| 1 | Standing still | In training. The baseline marches on the spot (see below) |
+| 2 | Standing, bumped (a recovery step is allowed) | Measured, not trained |
+| 3 | Slow walking, with starts, stops and turns | Walks in every direction; transitions not tested yet |
+| 4 | Walking, bumped | Measured, not trained |
+| 5 | Getting up, and falling safely | Not started |
+| 6 | Household ground: thresholds, rug edges, gentle ramps | Measured: fails at 3 cm steps and 15° ramps |
+| 7 | Fast walking | Baseline reaches 0.96 m/s (2.1 mph) |
+| Later | Head aiming, crouch and sit, following and navigation | Planned (see Skills plan) |
+
+Every stage trains with varied grip, weight and shoves, so the result has a chance of transferring to a real robot.
+
+## Stock baseline
+
+`logs/rsl_rl/open_duck_mini_flat/2026-12-12_12-04-31_stock_baseline`: the stock robot trained for speeds up to
+0.9 m/s with a 0.45 s step cycle. One run; tests use 1,000 or more robots.
+
+| Test (`duck.ps1 ...`) | Result |
+|---|---|
+| `capability`: top speed | 0.96 m/s forward (2.1 mph), 0.29 m/s sideways, 0.19 m/s backward, turning 1.6 rad/s |
+| `capability`: servo load at speed | Knee at its torque limit 36% of the time, hip at its speed limit 30% |
+| Payload, walking at 0.5 m/s | 3 kg (94% stay up); 31% stay up with 4 kg |
+| Shove, walking | 0.8 m/s |
+| `terrain`: ramps | Down 5°; up it stays upright to 20° but barely climbs past 5° |
+| `terrain`: steps | Down 2 cm, up 1 cm |
+| `terrain`: threshold, rough blocks | 1.5 cm; ±1 cm |
+| `stand`: told to stand for 10 s | Stays up, but marches on the spot: both feet down 41% of the time, 52 foot lift-offs, drifts 9 cm, knee at 74% of its limit |
+| `stand`: shoved while standing | Settles after 0.6 m/s |
+
+Stage 1 pass marks (`scripts/stand_test.py`): 99% stay up, drift under 2 cm in 10 s, both feet down 98% of the
+time, busiest servo under 35% of its torque limit (a rule of thumb for what a hobby servo holds without overheating).
 ## Design plan
 
 Worked through one topic at a time. Each topic ends with decisions written here.
@@ -91,6 +117,8 @@ _Servo, battery and frame choices go here._
 - **First comparison:** leg length x1.0, x1.25 and x1.5 with the stronger knee; then hip width and foot size on the best of those.
 
 ## Skills plan
+
+The order of the first stages is now the one in "Where things stand". The detail below still applies to the later skills.
 
 One skill at a time, each starting from the previous good state, then combined.
 
@@ -161,7 +189,9 @@ Two parts are not trained here:
   simulation to a few hundred robots on this GPU. Training on distances (as a depth or range sensor would give)
   keeps thousands. Which real sensor supplies those distances is a parts decision (topic 2).
 
-## Results so far
+## Archived experiments: results
+
+These studies are archived in `experiments/` (scripts) and `logs/rsl_rl/archive/` (runs). Script names below refer to files in `experiments/`.
 
 Each row is one trained policy, scored by `scripts/capability_test.py` on 1,024 robots. Single runs: differences
 of a few percent are within run-to-run luck.

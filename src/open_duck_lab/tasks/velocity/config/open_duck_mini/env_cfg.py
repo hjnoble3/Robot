@@ -29,6 +29,8 @@ G = P.gait
 S = P.sensors
 
 FOOT_SENSOR = SceneEntityCfg("contact_forces", body_names=FOOT_BODIES)
+# Settings added after the first runs: a run folder's older duck_params.toml lacks them, and then they are off.
+CLOCK_COMMAND = "base_velocity" if getattr(G, "stop_clock_when_standing", False) else None
 
 
 @configclass
@@ -94,6 +96,21 @@ class DuckRewards(RewardsCfg):
         weight=R.stand_still_pose,
         params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot", joint_names=LEG_JOINTS)},
     )
+    stand_feet_down = RewTerm(
+        func=duck_mdp.stand_feet_off_ground,
+        weight=getattr(R, "stand_feet_down", 0.0),
+        params={"command_name": "base_velocity", "sensor_cfg": SceneEntityCfg("contact_forces", body_names=FOOT_BODIES)},
+    )
+    stand_joint_speed = RewTerm(
+        func=duck_mdp.stand_joint_speed,
+        weight=getattr(R, "stand_joint_speed", 0.0),
+        params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot", joint_names=LEG_JOINTS)},
+    )
+    stand_torque = RewTerm(
+        func=duck_mdp.stand_torque,
+        weight=getattr(R, "stand_torque", 0.0),
+        params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot", joint_names=LEG_JOINTS)},
+    )
 
 
 @configclass
@@ -110,7 +127,7 @@ class DuckCriticObs(ObsGroup):
     joint_pos = ObsTerm(func=mdp.joint_pos_rel)
     joint_vel = ObsTerm(func=mdp.joint_vel_rel)
     actions = ObsTerm(func=mdp.last_action)
-    gait_phase = ObsTerm(func=duck_mdp.gait_phase, params={"period": G.period})
+    gait_phase = ObsTerm(func=duck_mdp.gait_phase, params={"period": G.period, "command_name": CLOCK_COMMAND})
     foot_contact = ObsTerm(func=duck_mdp.foot_contact, params={"sensor_cfg": FOOT_SENSOR})
     foot_load = ObsTerm(func=duck_mdp.foot_load, params={"sensor_cfg": FOOT_SENSOR})
 
@@ -154,7 +171,7 @@ class OpenDuckMiniFlatEnvCfg(LocomotionVelocityRoughEnvCfg):
         self.observations.policy.height_scan = None
         # gait clock, so the policy knows which foot's turn it is to step
         policy = self.observations.policy
-        policy.gait_phase = ObsTerm(func=duck_mdp.gait_phase, params={"period": G.period})
+        policy.gait_phase = ObsTerm(func=duck_mdp.gait_phase, params={"period": G.period, "command_name": CLOCK_COMMAND})
         # sensors: see [sensors] in duck_params.toml
         if not S.true_body_velocity:
             policy.base_lin_vel = None

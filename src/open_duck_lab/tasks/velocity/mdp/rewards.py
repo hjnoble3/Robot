@@ -56,10 +56,17 @@ def _swing_mask(env: ManagerBasedRLEnv, period: float, swing_fraction: float) ->
     return phases < swing_fraction
 
 
-def gait_phase(env: ManagerBasedRLEnv, period: float) -> torch.Tensor:
-    """Observation: gait clock as (sin, cos) so the policy knows which foot's turn it is."""
+def gait_phase(env: ManagerBasedRLEnv, period: float, command_name: str | None = None) -> torch.Tensor:
+    """Observation: gait clock as (sin, cos) so the policy knows which foot's turn it is.
+
+    With ``command_name`` given, the clock reads (0, 0) while the command asks the robot to stand, so there is
+    no rhythm to step to.
+    """
     angle = 2.0 * torch.pi * (env.episode_length_buf * env.step_dt / period)
-    return torch.stack((torch.sin(angle), torch.cos(angle)), dim=1)
+    clock = torch.stack((torch.sin(angle), torch.cos(angle)), dim=1)
+    if command_name is None:
+        return clock
+    return clock * _is_moving_command(env, command_name, 0.03, 0.2).unsqueeze(-1)
 
 
 def gait_contact(
@@ -121,3 +128,45 @@ def stand_still_joint_deviation(
     standing = ~_is_moving_command(env, command_name, lin_threshold, ang_threshold)
     return torch.sum(torch.abs(deviation), dim=1) * standing
 
+
+
+def stand_feet_off_ground(
+    env: ManagerBasedRLEnv,
+    command_name: str,
+    sensor_cfg: SceneEntityCfg,
+    lin_threshold: float = 0.03,
+    ang_threshold: float = 0.2,
+) -> torch.Tensor:
+    """Number of feet (0, 1 or 2) off the ground while the command asks the robot to stand still."""
+    contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
+    in_air = contact_sensor.data.current_contact_time.torch[:, sensor_cfg.body_ids] <= 0.0
+    standing = ~_is_moving_command(env, command_name, lin_threshold, ang_threshold)
+    return in_air.float().sum(dim=1) * standing
+
+
+def stand_joint_speed(
+    env: ManagerBasedRLEnv,
+    command_name: str,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+    lin_threshold: float = 0.03,
+    ang_threshold: float = 0.2,
+) -> torch.Tensor:
+    """Sum of squared joint speeds [rad^2/s^2] while the command asks the robot to stand still."""
+    asset = env.scene[asset_cfg.name]
+    speed = asset.data.joint_vel.torch[:, asset_cfg.joint_ids]
+    standing = ~_is_moving_command(env, command_name, lin_threshold, ang_threshold)
+    return torch.sum(torch.square(speed), dim=1) * standing
+
+
+def stand_torque(
+    env: ManagerBasedRLEnv,
+    command_name: str,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+    lin_threshold: float = 0.03,
+    ang_threshold: float = 0.2,
+) -> torch.Tensor:
+    """Sum of squared servo torques [N^2*m^2] while the command asks the robot to stand still."""
+    asset = env.scene[asset_cfg.name]
+    torque = asset.data.applied_torque.torch[:, asset_cfg.joint_ids]
+    standing = ~_is_moving_command(env, command_name, lin_threshold, ang_threshold)
+    return torch.sum(torch.square(torque), dim=1) * standing

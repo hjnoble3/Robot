@@ -18,14 +18,15 @@ entropy = 0.008          # exploration bonus; raise if it gets stuck standing, l
 hidden_layers = [256, 128, 128]
 
 [commands]               # what the duck is asked to do during training
-forward_speed = [-0.1, 0.2]   # [m/s] min, max
+forward_speed = [-0.1, 0.9]   # [m/s] min, max (0.9 m/s = 2 mph)
 side_speed = [-0.1, 0.1]      # [m/s]
 turn_rate = [-1.0, 1.0]       # [rad/s]
-standing_fraction = 0.1       # share of robots told to stand still
+standing_fraction = 0.25      # share of robots told to stand still
 
 [gait]                   # the step rhythm the duck is asked to follow
-period = 0.6             # [s] one full left+right cycle (each step 0.3 s). Lower = quicker steps
+period = 0.45            # [s] one full left+right cycle (each step 0.225 s). Lower = quicker steps
 swing_fraction = 0.4     # share of the cycle each foot spends in the air; below 0.5 leaves both feet down between steps
+stop_clock_when_standing = true   # the step clock reads zero while told to stand, so there is no rhythm to march to
 
 [control]
 action_scale = 0.25      # [rad] how far a full-scale action moves a joint from the standing pose
@@ -68,10 +69,13 @@ action_jitter = -0.05                # action change between steps
 joint_limits = -1.0
 hip_splay = -0.2                     # hip yaw/roll away from the standing pose
 stand_still_pose = -0.5              # leaving the standing pose when told to stand
+stand_feet_down = -1.0               # per foot off the ground when told to stand
+stand_joint_speed = -0.02            # joints moving when told to stand
+stand_torque = -0.01                 # servo effort when told to stand
 
 [disturbances]
 push_every_seconds = [5.0, 10.0]
-push_speed = 0.2                     # [m/s] sideways shove applied to the body
+push_speed = 0.5                     # [m/s] sideways shove applied to the body
 friction_range = [0.6, 1.0]          # ground friction randomized per robot
 
 [termination]

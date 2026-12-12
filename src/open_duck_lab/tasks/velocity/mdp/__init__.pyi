@@ -5,7 +5,10 @@ __all__ = [
     "gait_contact",
     "gait_foot_lift",
     "gait_phase",
+    "stand_feet_off_ground",
+    "stand_joint_speed",
     "stand_still_joint_deviation",
+    "stand_torque",
 ]
 
 # Forward stable MDP terms lazily, then override with environment-specific terms below.
@@ -17,5 +20,8 @@ from .rewards import (
     gait_contact,
     gait_foot_lift,
     gait_phase,
+    stand_feet_off_ground,
+    stand_joint_speed,
     stand_still_joint_deviation,
+    stand_torque,
 )
