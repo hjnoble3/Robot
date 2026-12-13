@@ -1,6 +1,6 @@
 # Unattended queue: results
 
-Written by run_queue.ps1, last updated 2026-12-13 00:27. Every figure is from simulation, one training run per row.
+Written by run_queue.ps1, last updated 2026-12-13 04:34. Every figure is from simulation, one training run per row.
 
 ## Pass marks
 
@@ -30,10 +30,24 @@ Verdict: **accepted** = met its own mark and kept every earlier accepted mark; *
 
 ## Get up (stage 5)
 
-Not run yet.
+| Try | Iterations | Standing at the end | Median time (s) | Busiest servo | Verdict | Run folder |
+|---|---|---|---|---|---|---|
+| 1 | 3000 | 0% | - | left_knee 86% avg, 66% of the time at its limit | miss | 2026-12-13_00-28-13_getup_try1 |
+| 2 | 6000 | 0% | - | left_hip_pitch 40% avg, 7% of the time at its limit | miss | 2026-12-13_02-33-03_getup_try2 |
+
+By landing position, last try:
+
+- on its feet: 773 robots, 0% standing
+- on its front: 24 robots, 0% standing
+- on its back: 88 robots, 0% standing
+- on its side: 13 robots, 0% standing
+- upside down: 1 robots, 0% standing
+- in between: 101 robots, 0% standing
 
 ## Notes
 
 - 
 - q1: Stage 3: starts, stops and turns missed its mark twice; later stages continue from the last accepted policy.
 - q1: Stage 6: household ground missed its mark twice; later stages continue from the last accepted policy.
+- q1: Stage 7: fast walking missed its mark twice; later stages continue from the last accepted policy.
+- q1: finished. Last accepted policy: C:\isaacsim-projects\open_duck_lab\logs\rsl_rl\open_duck_mini_flat\2026-12-12_17-31-45_q1_s4_try1\model_4994.pt. Marks kept: s1 s2 s4.
