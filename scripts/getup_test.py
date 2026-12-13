@@ -125,6 +125,8 @@ def run_trial(env, policy) -> dict:
     last_not_standing = zeros()
     torque_sq, at_limit = zeros(len(joint_ids)), zeros(len(joint_ids))
     standing_end, end_n = zeros(), 0
+    why = {k: zeros() for k in ("tall", "level", "feet_down", "still")}
+    end_height, end_pose_dev, start_gravity_z = zeros(), zeros(), None
     steps = int(SECONDS / dt)
     for step in range(steps):
         t = step * dt
@@ -132,6 +134,8 @@ def run_trial(env, policy) -> dict:
             obs, _, dones, _ = env.step(policy(obs))
             policy.reset(dones)
         gravity = robot.data.projected_gravity_b.torch
+        if step == 0:
+            start_gravity_z = gravity[:, 2].clone()
         if step == int(LANDED_AT / dt):
             lying[:] = 5
             lying[gravity[:, 2] < -0.8] = 0
@@ -151,6 +155,10 @@ def run_trial(env, policy) -> dict:
         at_limit += (torque.abs() > AT_LIMIT * torque_limit).float()
         if t >= SECONDS - 1.0:
             standing_end += standing.float()
+            for k, v in (("tall", tall), ("level", level), ("feet_down", feet_down), ("still", still)):
+                why[k] += v.float()
+            end_height += height
+            end_pose_dev += (robot.data.joint_pos.torch[:, joint_ids] - robot.data.default_joint_pos.torch[:, joint_ids]).abs().mean(dim=1)
             end_n += 1
 
     made_it = standing_end / max(end_n, 1) > 0.9
@@ -171,6 +179,13 @@ def run_trial(env, policy) -> dict:
         r["servo_time_at_limit"] = round(float((at_limit[mask] / steps).mean(dim=0).max()), 3)
         return r
 
+    n = max(end_n, 1)
+    last_second = {k: round(float((v / n).mean()), 3) for k, v in why.items()}
+    last_second["height_m"] = round(float((end_height / n).mean()), 3)
+    last_second["standing_height_m"] = STANDING_HEIGHT
+    last_second["joint_offset_rad"] = round(float((end_pose_dev / n).mean()), 3)
+    last_second["started_upright"] = round(float((start_gravity_z < -0.8).float().mean()), 3)
+    print(f"[getup] last second, share of robots meeting each condition: {last_second}")
     rows = [row(name, lying == i) for i, name in enumerate(kinds)]
     everyone = row("all", torch.ones(num_envs, dtype=torch.bool, device=device))
     return {
@@ -178,6 +193,7 @@ def run_trial(env, policy) -> dict:
         "seconds": SECONDS,
         "rows": rows,
         "all": everyone,
+        "last_second": last_second,
         "stage_5": {"pass": bool(everyone["standing"] >= PASS_SHARE), "standing": everyone["standing"], "mark": f">= {PASS_SHARE}"},
     }
 

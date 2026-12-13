@@ -3,9 +3,9 @@
     Follow-on studies. Waits for run_queue.ps1 to finish (queue.done), then runs three things and writes
     follow_on_report.md. Progress goes to queue.log.
 
-    1. scratch   One training run from nothing with the final settings of the q1 chain, tested the same way.
-                 Compared with q1's last accepted policy, it shows what training in stages buys.
-    2. extras    Extra tests on q1's last accepted policy: payload at a brisk walk, facing the same way
+    1. scratch   One training run from nothing with the final settings of the r1 chain, tested the same way.
+                 Compared with r1's last accepted policy, it shows what training in stages buys.
+    2. extras    Extra tests on r1's last accepted policy: payload at a brisk walk, facing the same way
                  after a shove (heading hold), and walking on slippery floors.
     3. getup2    The get-up policy again with another random seed.
 
@@ -24,12 +24,12 @@ Remove-Item (Join-Path $PSScriptRoot 'follow_on.done') -ErrorAction SilentlyCont
 Write-Queue '===== follow-on started ====='
 
 $state = Get-Content $stateFile -Raw | ConvertFrom-Json -AsHashtable
-$final = @($state.attempts) | Where-Object { $_.chain -eq 'q1' -and $_.verdict -in 'accepted', 'start' } | Select-Object -Last 1
-if (-not $final) { throw 'No q1 policy found in queue_state.json.' }
+$final = @($state.attempts) | Where-Object { $_.chain -eq 'r1' -and $_.verdict -in 'accepted', 'start' } | Select-Object -Last 1
+if (-not $final) { throw 'No r1 policy found in queue_state.json.' }
 $finalDir = Split-Path $final.toml
 $lines = [System.Collections.Generic.List[string]]::new()
 $lines.Add('# Follow-on studies: results'); $lines.Add('')
-$lines.Add("Compared against the last accepted policy of the q1 chain: stage $($final.stage), run $($final.run). Simulation only, one run each.")
+$lines.Add("Compared against the last accepted policy of the r1 chain: stage $($final.stage), run $($final.run). Simulation only, one run each.")
 function Save-Report { Set-Content $report $lines }
 function Format-Row($name, $m, $met) {
     $pct = { param($v) if ($null -eq $v) { '-' } else { '{0:0}%' -f (100 * [double]$v) } }
@@ -38,14 +38,14 @@ function Format-Row($name, $m, $met) {
 
 # --- 1. from scratch with the final settings ---------------------------------------------------------------
 try {
-    Write-Queue "follow-on: training from scratch with the final q1 settings, $ScratchIterations iterations ($(Get-GpuNote))"
+    Write-Queue "follow-on: training from scratch with the final r1 settings, $ScratchIterations iterations ($(Get-GpuNote))"
     $toml = Join-Path $PSScriptRoot 'experiments\variants\scratch_final.toml'
     Copy-Item $final.toml $toml -Force
     $run = Start-Training $walkTask $walkLogs 'scratch_final' $toml $null $ScratchIterations 42
     $lines.Add(''); $lines.Add('## 1. Staged training against one run from scratch'); $lines.Add('')
     $lines.Add('| Policy | Marks met | Stand still | Shove standing 0.8 | Start/stop/turn | Shove walking 0.8 | Top speed (m/s) | Threshold (cm) | Rough (cm) | Steps up/down (cm) | Ramp up/down (deg) |')
     $lines.Add('|---|---|---|---|---|---|---|---|---|---|---|')
-    $lines.Add((Format-Row "q1 staged ($($final.stage))" $final.metrics $final.met))
+    $lines.Add((Format-Row "r1 staged ($($final.stage))" $final.metrics $final.met))
     if ($run) {
         $m = Test-Policy $run.checkpoint $run.dir 'scratch_final'
         $met = @($marks.Keys | Where-Object { & $marks[$_].test $m })
@@ -58,9 +58,9 @@ Save-Report
 
 # --- 2. extra tests on the final staged policy ---------------------------------------------------------------
 try {
-    Write-Queue 'follow-on: extra tests on the final q1 policy'
+    Write-Queue 'follow-on: extra tests on the final r1 policy'
     $env:OPEN_DUCK_PARAMS = $final.toml
-    $py = @('run', '--extra', 'isaacsim', 'python'); $tail = @('--task', $walkTask, '--checkpoint', $final.checkpoint, '--label', 'q1_final')
+    $py = @('run', '--extra', 'isaacsim', 'python'); $tail = @('--task', $walkTask, '--checkpoint', $final.checkpoint, '--label', 'r1_final')
     $o = Join-Path $finalDir 'capability_walk.json'
     [void](Invoke-Step 'payload at a brisk walk' ($py + 'scripts\capability_test.py' + $tail + @('--num_envs', '1024', '--out', $o, '--walk-speed', '0.5', '--forward', '0.5', '--payloads', '0,0.5,1.0,1.5,2.0,3.0,4.0', 'physics=isaacsim_physx')) (Join-Path $finalDir 'capability_walk.log') 25)
     $j = Read-Json $o

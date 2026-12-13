@@ -1,6 +1,6 @@
 # Unattended queue: results
 
-Written by run_queue.ps1, last updated 2026-12-13 04:34. Every figure is from simulation, one training run per row.
+Written by run_queue.ps1, last updated 2026-12-13 07:13. Every figure is from simulation, one training run per row.
 
 ## Pass marks
 
@@ -27,6 +27,11 @@ Verdict: **accepted** = met its own mark and kept every earlier accepted mark; *
 | q1 | s6 | 2 | miss | s1 s2 s4 | yes | 100% | no (100% up) | 100% | 0.55 | 2 | 1 | 1 / 3 | 5 / 10 | 2026-12-12_20-16-52_q1_s6_try2 |
 | q1 | s7 | 1 | training failed |  | - | - | - (- up) | - | - | - | - | - / - | - / - | q1_s7_try1 |
 | q1 | s7 | 2 | miss | s1 s2 s4 | yes | 100% | no (100% up) | 100% | 0.64 | 1.5 | 1 | 1 / 2 | 5 / 5 | 2026-12-12_23-43-20_q1_s7_try2 |
+| q2 | start | - | start | s1 | yes | 92% | no (97% up) | 87% | 0.96 | 1.5 | 0.5 | 0 / 2 | 5 / 5 | stand_v1 |
+| q2 | s2 | 1 | accepted | s1 s2 s4 | yes | 100% | no (99% up) | 91% | 0.97 | 2 | 0.5 | 1 / 2 | 5 / 5 | 2026-12-13_04-45-06_q2_s2_try1 |
+| q2 | s3 | 1 | miss | s1 s2 s4 | yes | 97% | no (100% up) | 99% | 1 | 2 | 1 | 1 / 2 | 5 / 5 | 2026-12-13_05-19-45_q2_s3_try1 |
+| q2 | s3 | 2 | miss | s1 s2 s4 | yes | 98% | no (100% up) | 94% | 0.95 | 2 | 1 | 1 / 2 | 5 / 5 | 2026-12-13_05-54-04_q2_s3_try2 |
+| q2 | s4 | 1 | accepted | s1 s2 s4 | yes | 99% | no (100% up) | 100% | 0.89 | 2 | 1 | 1 / 1 | 5 / 5 | 2026-12-13_06-39-21_q2_s4_try1 |
 
 ## Get up (stage 5)
 
@@ -51,3 +56,4 @@ By landing position, last try:
 - q1: Stage 6: household ground missed its mark twice; later stages continue from the last accepted policy.
 - q1: Stage 7: fast walking missed its mark twice; later stages continue from the last accepted policy.
 - q1: finished. Last accepted policy: C:\isaacsim-projects\open_duck_lab\logs\rsl_rl\open_duck_mini_flat\2026-12-12_17-31-45_q1_s4_try1\model_4994.pt. Marks kept: s1 s2 s4.
+- q2: Stage 3: starts, stops and turns missed its mark twice; later stages continue from the last accepted policy.

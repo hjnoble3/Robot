@@ -10,7 +10,7 @@ and each group of robots gets a different command. Reported per group:
 
 * stayed_up    share of robots that never fell
 * start_s      time from the command until the robot reaches 70% of the asked speed (median)
-* tracking     speed actually held over the last 3 s of the command, as a share of the asked speed
+* tracking     speed actually held over the last 3 s of the command, as a share of the asked speed (allowed error: 30%, or 0.04 m/s if larger)
 * stop_s       time from the stop command until the robot is still and stays still (mean)
 * stop_cm      how far it travelled after the stop command (mean)
 * still_end    share of robots standing still with both feet down over the last 2 s
@@ -61,12 +61,21 @@ TRACK_WINDOW = 3.0  # [s] at the end of the command, used for "tracking"
 STILL_SPEED = 0.05  # [m/s]
 STILL_TURN = 0.15  # [rad/s]
 REACHED = 0.7  # share of the asked speed that counts as "started"
+# Allowed speed error: 30% of the asked speed, but never less than 0.04 m/s. Without that floor a 0.1 m/s
+# command failed for being 0.03 m/s off, which is too small to matter. Turn rates use the 30% alone.
+TRACK_SHARE = 0.3
+TRACK_FLOOR = 0.04  # [m/s]
+
+
+def tracking_miss(tracking: float, asked: float, is_turn: bool) -> float:
+    """Speed error divided by the allowed error; at or below 1.0 is within the mark."""
+    allowed = TRACK_SHARE * asked if is_turn else max(TRACK_SHARE * asked, TRACK_FLOOR)
+    return abs(tracking - 1.0) * asked / allowed
 
 # Stage-3 pass marks, applied to every group (the worst group decides).
 PASS_MARKS = {
     "stayed_up": (">=", 0.99),
-    "tracking_low": (">=", 0.7),
-    "tracking_high": ("<=", 1.3),
+    "tracking_miss": ("<=", 1.0),  # speed error as a share of what is allowed (see TRACK_SHARE, TRACK_FLOOR)
     "stop_s": ("<=", 1.5),
     "still_end": (">=", 0.98),
 }
@@ -235,14 +244,19 @@ def run_trial(env, policy) -> dict:
                     "started": round(float(len(started)) / float(keep.sum()), 3),
                     "start_s": round(float(started.median()), 2) if len(started) else None,
                     "tracking": round(float(tracked[keep].mean()), 3),
+                    "asked": round(float(asked_main[mask][0].abs()), 3),
+                    "is_turn": bool(axis[mask][0] == 2),
                     "stop_s": round(float(stop_s[keep].mean()), 2),
                     "stop_s_worst": round(float(stop_s[keep].quantile(0.95)), 2),
                     "stop_cm": round(float(stop_cm[keep].mean()), 1),
                 }
             )
+        if "tracking" in row:
+            row["tracking_miss"] = round(tracking_miss(row["tracking"], row["asked"], row["is_turn"]), 3)
         rows.append(row)
 
     worst = {
+        "tracking_miss": max(r.get("tracking_miss", 9.9) for r in rows),
         "stayed_up": min(r["stayed_up"] for r in rows),
         "tracking_low": min(r.get("tracking", 0.0) for r in rows),
         "tracking_high": max(r.get("tracking", 9.9) for r in rows),

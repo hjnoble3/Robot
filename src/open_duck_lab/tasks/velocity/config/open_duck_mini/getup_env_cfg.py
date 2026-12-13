@@ -56,7 +56,7 @@ class GetupRewards:
     stand_pose = RewTerm(
         func=duck_mdp.getup_stand_pose,
         weight=setting("stand_pose", 3.0),
-        params={**HEIGHTS, "tolerance": setting("stand_pose_tolerance", 0.6), "asset_cfg": ROBOT_JOINTS},
+        params={**HEIGHTS, "tolerance": setting("stand_pose_tolerance", 0.35), "asset_cfg": ROBOT_JOINTS},
     )
     stand_motion = RewTerm(
         func=duck_mdp.getup_stand_motion, weight=setting("stand_motion", -0.02), params={**HEIGHTS, "asset_cfg": ROBOT_JOINTS}

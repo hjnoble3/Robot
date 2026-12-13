@@ -190,15 +190,27 @@ def _height_fraction(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg, lying: f
 
 
 def getup_upright(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
-    """Reward turning the body the right way up."""
-    return _upright(env, asset_cfg)
+    """Reward turning the body the right way up, with half of it kept for being truly level.
+
+    The first half grows steadily from upside down to upright, which guides the roll-over. On its own it
+    barely tells a 25 degree lean from level (0.95 against 1.0), so the second half is a narrow bump that is
+    only earned within a few degrees of level.
+    """
+    gravity = env.scene[asset_cfg.name].data.projected_gravity_b.torch
+    level = torch.exp(-(gravity[:, 0] ** 2 + gravity[:, 1] ** 2) / 0.15**2)
+    return 0.5 * _upright(env, asset_cfg) + 0.5 * level
 
 
 def getup_height(
     env: ManagerBasedRLEnv, lying: float, standing: float, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
 ) -> torch.Tensor:
-    """Reward raising the body, counted only as far as it is also the right way up."""
-    return _height_fraction(env, asset_cfg, lying, standing) * _upright(env, asset_cfg)
+    """Reward raising the body to standing height (and no higher), counted only as far as it is the right way up.
+
+    The reward peaks at ``standing`` and drops again above it, so stretching up on straight legs does not pay.
+    """
+    height = env.scene[asset_cfg.name].data.root_pos_w.torch[:, 2] - env.scene.env_origins[:, 2]
+    closeness = (1.0 - (height - standing).abs() / (standing - lying)).clamp(0.0, 1.0)
+    return closeness * _upright(env, asset_cfg)
 
 
 def is_standing(
@@ -215,11 +227,13 @@ def getup_stand_pose(
     tolerance: float,
     asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
 ) -> torch.Tensor:
-    """Once standing: reward being in the normal standing pose (1 at the pose, falling off with ``tolerance`` [rad])."""
+    """Reward the normal standing pose, more the higher and more upright the body is (``tolerance`` [rad] per joint)."""
     asset = env.scene[asset_cfg.name]
     deviation = asset.data.joint_pos.torch[:, asset_cfg.joint_ids] - asset.data.default_joint_pos.torch[:, asset_cfg.joint_ids]
-    closeness = torch.exp(-torch.sum(torch.square(deviation), dim=1) / tolerance**2)
-    return closeness * is_standing(env, lying, standing, asset_cfg)
+    # mean (not sum) over joints and a soft gate: the reward is already felt while still rising and far from the
+    # pose, so there is always a direction that pays. A hard "only once standing" gate gave no signal at all.
+    closeness = torch.exp(-torch.mean(torch.square(deviation), dim=1) / tolerance**2)
+    return closeness * _height_fraction(env, asset_cfg, lying, standing) * _upright(env, asset_cfg)
 
 
 def getup_stand_motion(
@@ -228,4 +242,5 @@ def getup_stand_motion(
     """Once standing: sum of squared joint speeds [rad^2/s^2], so it settles instead of fidgeting."""
     asset = env.scene[asset_cfg.name]
     speed = asset.data.joint_vel.torch[:, asset_cfg.joint_ids]
-    return torch.sum(torch.square(speed), dim=1) * is_standing(env, lying, standing, asset_cfg)
+    risen = (_upright(env, asset_cfg) > 0.9) & (_height_fraction(env, asset_cfg, lying, standing) > 0.85)
+    return torch.sum(torch.square(speed), dim=1) * risen

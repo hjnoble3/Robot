@@ -51,6 +51,26 @@ New tests: `.\duck.ps1 transition` (starts, slow walking, turns on the spot, sto
 (dropped in a random position, share standing after 8 s). New settings: `[commands] resample_seconds`,
 `[terrain] kind = "household"` (thresholds, rug-like bumps, gentle ramps, low steps; the robot walks them blind).
 
+
+### First queue: what it showed (stopped 2026-12-13 after 17 hours)
+
+Two chains (seeds 42 and 7) agreed, so the third was not run. Full table: `queue_report.md`.
+
+| Stage | Result | What was learned |
+|---|---|---|
+| 2 Standing, shoved | Passed on both seeds | Settles after a 0.8 m/s shove: 92% to 99-100% of robots |
+| 3 Starts, stops, turns | Missed | Nobody falls, but turning on the spot at 0.5 rad/s delivers only about half the asked rate. The turn reward tolerated 0.4 rad/s of error |
+| 4 Walking, shoved | Passed on both seeds | Survives a 0.8 m/s shove while walking: 87% to 100%. Turning got worse again (about 25% of the asked rate) |
+| 6 Household ground | Missed | 2 cm thresholds and steps down are fine; rough blocks stop at 1 cm, steps up at 1-2 cm, ramps up at 5 degrees. Flat top speed fell from 0.89 to about 0.6 m/s |
+| 7 Fast walking | Missed | Asked for 1.3 m/s in one step; the policy gave up above 0.6 m/s. One attempt crashed from a bug in the queue script |
+| 5 Get up | Missed | The policy does rise from any position, but ends stretched tall and leaning more than 20 degrees. The rewards did not tell a lean from level and did not cap the height |
+
+Changes for the second queue (chains `r1`, `r2`, restarting from the stage-2 policies):
+
+- **Stage 3 and later:** turn reward weight 1.5 to 2.5 and tolerance 0.4 to 0.25 rad/s.
+- **Stage 3 mark:** speed within 30% of asked, or 0.04 m/s if that is larger. The old 30%-only mark failed a 0.1 m/s sidestep for being 0.03 m/s off.
+- **Order:** fast walking now comes before household ground, in a smaller step (up to 1.1 m/s, mark 1.0 m/s).
+- **Get up:** retrained from the leaning policy with a bonus for being truly level, a height reward that peaks at standing height, and a pose reward that is felt before the robot is fully up.
 ## Stock baseline
 
 `logs/rsl_rl/open_duck_mini_flat/2026-12-12_12-04-31_stock_baseline`: the stock robot trained for speeds up to
