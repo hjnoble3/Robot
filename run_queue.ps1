@@ -52,15 +52,19 @@ $stages = @(
        retry = @(, @('disturbances', 'push_speed', '1.0')) }
     # Turning on the spot was the real stage-3 miss in q1 and q2 (0.5 rad/s asked, about half delivered), and
     # shove training made it worse. The turn reward allowed 0.4 rad/s of error, so turning slowly cost little.
-    @{ id = 's3'; title = 'Stage 3: starts, stops and turns'; iterations = 600; retryIterations = 900
+    # carry: after two misses, later stages still build on the better try (if it kept the earlier marks), so the
+    # turn settings are not thrown away. Without this, r1's stage 4 repeated q1's exactly.
+    @{ id = 's3'; title = 'Stage 3: starts, stops and turns'; iterations = 600; retryIterations = 900; carry = $true
        set   = @(, @('commands', 'resample_seconds', '[2.0, 6.0]')) + @(, @('commands', 'standing_fraction', '0.3')) + @(, @('rewards', 'track_turn_rate', '2.5')) + @(, @('rewards', 'track_turn_tolerance', '0.25'))
        retry = @(, @('rewards', 'track_turn_rate', '3.5')) + @(, @('rewards', 'track_turn_tolerance', '0.2')) }
     @{ id = 's4'; title = 'Stage 4: walking, shoved'; iterations = 600; retryIterations = 900
        set   = @(, @('disturbances', 'push_speed', '1.0')) + @(, @('disturbances', 'push_every_seconds', '[3.0, 6.0]'))
        retry = @(, @('disturbances', 'push_speed', '0.9')) + @(, @('rewards', 'track_turn_rate', '3.5')) }
-    # q1 asked for 1.3 m/s in one step and the policy gave up above 0.6 m/s. Smaller step, fewer hard shoves.
+    # q1 asked for 1.3 m/s in one step and the policy gave up above 0.6 m/s; r1's first try (1.1 m/s) gave up above
+    # 0.8. The speed reward only pays within 0.1 m/s of the asked speed, so a command the robot cannot reach pays
+    # nothing whether it tries or not, and not trying is safer. A wider tolerance (0.2) rewards getting closer.
     @{ id = 's7'; title = 'Stage 7: fast walking'; iterations = 900; retryIterations = 1500
-       set   = @(, @('commands', 'forward_speed', '[-0.2, 1.1]')) + @(, @('disturbances', 'push_speed', '0.8')) + @(, @('commands', 'standing_fraction', '0.2'))
+       set   = @(, @('commands', 'forward_speed', '[-0.2, 1.1]')) + @(, @('disturbances', 'push_speed', '0.8')) + @(, @('commands', 'standing_fraction', '0.2')) + @(, @('rewards', 'track_forward_side_tolerance', '0.2'))
        retry = @(, @('rewards', 'track_forward_side_speed', '2.5')) }
     # Last, because household training cut flat top speed from 0.89 to about 0.6 m/s in q1.
     @{ id = 's6'; title = 'Stage 6: household ground'; iterations = 1200; retryIterations = 2000
@@ -328,7 +332,19 @@ function Invoke-Chain($chain) {
                 $done = $true
             }
         }
-        if (-not $done) { Add-Note "${id}: $($s.title) missed its mark twice; later stages continue from the last accepted policy." }
+        if (-not $done) {
+            $carried = $null
+            if ($s.carry) {
+                foreach ($try in 2, 1) {
+                    $x = Find-Attempt "$id/$($s.id)/$try"
+                    if (-not $carried -and $x -and $x.checkpoint -and @($kept | Where-Object { $_ -notin @($x.met) }).Count -eq 0) { $carried = $x }
+                }
+            }
+            if ($carried) {
+                $accepted = @{ checkpoint = $carried.checkpoint; toml = $carried.toml }
+                Add-Note "${id}: $($s.title) missed its mark twice; later stages build on try $($carried.try) anyway (it kept the earlier marks). The stage itself is not passed."
+            } else { Add-Note "${id}: $($s.title) missed its mark twice; later stages continue from the last accepted policy." }
+        }
     }
     Add-Note "${id}: finished. Last accepted policy: $($accepted.checkpoint). Marks kept: $($kept -join ' ')."
 }
