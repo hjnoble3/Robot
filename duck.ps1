@@ -74,8 +74,8 @@ function Show-GpuState {
     if (-not $q) { Write-Host 'GPU: nvidia-smi not available'; return }
     $v = $q -split ',\s*'
     Write-Host ("GPU: power cap {0:N0} of {1:N0} W, drawing {2:N0} W, clock {3} of {4} MHz, memory {5} of {6} MiB" -f [double]$v[0], [double]$v[1], [double]$v[2], $v[3], $v[4], $v[5], $v[6])
-    if ([double]$v[0] -lt 60) {
-        Write-Warning 'The GPU is power-capped (small charger or quiet thermal mode). Training works but is many times slower than normal.'
+    if ([double]$v[0] -lt 40) {   # 55 W is this laptop's normal working cap on its own charger; 30 W (dock) is the slow state
+        Write-Warning 'The GPU is capped well below its normal 55 W (dock or small charger). Training works but is several times slower.'
     }
     if (Get-Process kit -ErrorAction SilentlyContinue) { Write-Warning 'Isaac Sim is open and using the GPU. Close it while training.' }
 }
