@@ -1,0 +1,39 @@
+# Unattended queue: results
+
+Written by run_queue.ps1, last updated 2026-12-13 00:27. Every figure is from simulation, one training run per row.
+
+## Pass marks
+
+- **s1**: stands still: drift <= 2 cm, turn <= 1 deg, feet down >= 98%, knee <= 35% of its limit
+- **s2**: settles after a 0.8 m/s shove while standing, >= 95% of robots
+- **s3**: starts, stops and turns: >= 99% stay up, speed within 70-130% of asked, stops within 1.5 s, >= 98% still at the end
+- **s4**: survives a 0.8 m/s shove while walking at 0.3 m/s, >= 90% of robots
+- **s6**: walks over 2 cm thresholds, +/-2 cm rough blocks, 2 cm steps up and down, 10 deg ramps up and down
+- **s7**: top forward speed >= 1.1 m/s (2.5 mph)
+- **s5 (get up)**: 90% of robots dropped in a random position are standing after 8 s
+
+## Walking chain attempts
+
+Verdict: **accepted** = met its own mark and kept every earlier accepted mark; **miss** = not used by later stages.
+
+| Part | Stage | Try | Verdict | Marks met | Stand still | Shove standing 0.8 | Start/stop/turn | Shove walking 0.8 | Top speed (m/s) | Threshold (cm) | Rough (cm) | Steps up/down (cm) | Ramp up/down (deg) | Run folder |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| q1 | start | - | start | s1 | yes | 92% | no (97% up) | 87% | 0.96 | 1.5 | 0.5 | 0 / 2 | 5 / 5 | stand_v1 |
+| q1 | s2 | 1 | accepted | s1 s2 s4 | yes | 99% | no (77% up) | 98% | 0.97 | 1.5 | 1 | 1 / 2 | 5 / 10 | 2026-12-12_15-36-52_q1_s2_try1 |
+| q1 | s3 | 1 | miss | s1 s2 s4 | yes | 100% | no (100% up) | 97% | 0.93 | 2 | 1 | 1 / 2 | 5 / 5 | 2026-12-12_16-11-30_q1_s3_try1 |
+| q1 | s3 | 2 | miss | s1 s2 s4 | yes | 98% | no (100% up) | 97% | 0.98 | 2 | 1 | 1 / 2 | 5 / 5 | 2026-12-12_16-45-44_q1_s3_try2 |
+| q1 | s4 | 1 | accepted | s1 s2 s4 | yes | 100% | no (98% up) | 100% | 0.89 | 2 | 1 | 1 / 2 | 5 / 5 | 2026-12-12_17-31-45_q1_s4_try1 |
+| q1 | s6 | 1 | miss | s1 s2 s4 | yes | 100% | no (100% up) | 99% | 0.61 | 2 | 1 | 2 / 2 | 5 / 10 | 2026-12-12_18-07-12_q1_s6_try1 |
+| q1 | s6 | 2 | miss | s1 s2 s4 | yes | 100% | no (100% up) | 100% | 0.55 | 2 | 1 | 1 / 3 | 5 / 10 | 2026-12-12_20-16-52_q1_s6_try2 |
+| q1 | s7 | 1 | training failed |  | - | - | - (- up) | - | - | - | - | - / - | - / - | q1_s7_try1 |
+| q1 | s7 | 2 | miss | s1 s2 s4 | yes | 100% | no (100% up) | 100% | 0.64 | 1.5 | 1 | 1 / 2 | 5 / 5 | 2026-12-12_23-43-20_q1_s7_try2 |
+
+## Get up (stage 5)
+
+Not run yet.
+
+## Notes
+
+- 
+- q1: Stage 3: starts, stops and turns missed its mark twice; later stages continue from the last accepted policy.
+- q1: Stage 6: household ground missed its mark twice; later stages continue from the last accepted policy.
