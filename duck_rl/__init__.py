@@ -10,6 +10,11 @@ Files, in the order worth reading:
     params.py        reads duck_params.toml
     robot.py, model/ the robot: joints, servos, standing pose, and the 3D model
 
+    train.py         trains a policy through the stages in policies/<name>.toml and tests each result
+    tests/           the tests: each measures one skill and writes a .json report
+    results.py       writes RESULTS.md from those reports
+    policy_file.py   reads policies/<name>.toml and scores reports against its pass marks
+
 Isaac Lab finds the tasks by the names registered below.
 """
 

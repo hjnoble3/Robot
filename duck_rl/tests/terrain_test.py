@@ -21,7 +21,7 @@ Two trials are run on every tile and written to a JSON report:
 The policy has never seen anything but a flat hard floor and has no sensor for the ground ahead, so this
 measures how much it copes with blind. Usage (from the project folder; ``terrain_test.ps1`` wraps this)::
 
-    uv run --extra isaacsim python scripts/terrain_test.py --task <task> --checkpoint <model.pt> \
+    uv run --extra isaacsim python duck_rl/tests/terrain_test.py --task <task> --checkpoint <model.pt> \
         --out terrain.json physics=isaacsim_physx
 
 The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint

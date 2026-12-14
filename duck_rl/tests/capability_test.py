@@ -11,7 +11,7 @@ Servo margin (peak torque and peak joint speed against the servo limits) is reco
 
 Usage (from the project folder; ``duck.ps1 <policy> test`` runs it)::
 
-    uv run --extra isaacsim python scripts/capability_test.py --task <task> --checkpoint <model.pt> \
+    uv run --extra isaacsim python duck_rl/tests/capability_test.py --task <task> --checkpoint <model.pt> \
         --num_envs 1024 --out report.json physics=isaacsim_physx
 
 The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint

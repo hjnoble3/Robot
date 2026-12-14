@@ -1,6 +1,6 @@
 """Writes RESULTS.md from the policy files and the test reports saved in the run folders.
 
-    .\\duck.ps1 results          (or: .venv\\Scripts\\python.exe scripts\\results.py)
+    .\\duck.ps1 results          (or: .venv\\Scripts\\python.exe duck_rl\\results.py)
 
 Nothing is typed by hand: the requirements come from ``policies/*.toml`` and the numbers from the .json files
 each test wrote. Changing a pass mark and running this again re-scores every saved run.
@@ -120,7 +120,7 @@ def write() -> None:
     lines = [
         "# Results",
         "",
-        "Written by `scripts/results.py`. Do not edit: run `.\\duck.ps1 results` to rebuild it.",
+        "Written by `duck_rl/results.py`. Do not edit: run `.\\duck.ps1 results` to rebuild it.",
         "",
         "Every figure is from simulation, on the stock Open Duck Mini. Real servos have gear slop, voltage sag and",
         "heat, so real limits are lower. A policy is tested on 100 to 1,000 robots at once; a share such as 96% is the",

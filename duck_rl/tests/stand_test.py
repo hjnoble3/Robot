@@ -18,7 +18,7 @@ Measured from 2 s to the end, over the robots that stayed up:
 
 Usage (from the project folder; ``duck.ps1 <policy> test`` runs it)::
 
-    uv run --extra isaacsim python scripts/stand_test.py --task <task> --checkpoint <model.pt> \
+    uv run --extra isaacsim python duck_rl/tests/stand_test.py --task <task> --checkpoint <model.pt> \
         --out stand.json physics=isaacsim_physx
 
 The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint
@@ -61,7 +61,7 @@ FACE_MIN_RATE, FACE_MAX_RATE = 0.3, 0.8  # [rad/s] below about 0.2 rad/s the pol
 # Stage-1 pass marks for the "still" group. The servo figure is a rule of thumb: hobby servos overheat when
 # held much above a third of their stall torque.
 # They are set in policies/walker.toml (stage s1).
-from policy_file import stage_marks  # noqa: E402
+from duck_rl.policy_file import stage_marks  # noqa: E402
 
 PASS_MARKS = stage_marks("walker", "s1", prefix="stand_")
 

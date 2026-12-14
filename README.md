@@ -67,9 +67,9 @@ The repository is organised around reinforcement learning, in three questions:
 | **What should the policy be able to do?** | `policies/walker.toml`, `policies/getup.toml` | One file per policy: its goal, its training stages in order, the settings each stage changes, and the requirement (pass marks) each stage must meet. |
 | **What is the learning problem?** | `duck_rl/` | `walker_task.py` and `getup_task.py`: what the policy senses, what it outputs, what it is rewarded for, when an attempt ends. `rewards.py` and `observations.py`: the formulas written for this project. `ppo.py`: the learning algorithm's settings. `robot.py` and `model/`: the robot itself, rarely touched. |
 | | `duck_params.toml` | The numbers those files read: reward weights, servo limits, command ranges, shoves. A stage only lists what it changes from these. |
-| **How is it trained and measured?** | `scripts/curriculum.py` | Trains a policy through its stages, tests each result, retries a miss once, and records the outcome. |
-| | `scripts/*_test.py` | The tests. Each measures one thing and writes a `.json` report into the run folder. |
-| | `scripts/results.py` | Builds [RESULTS.md](RESULTS.md) from the policy files and those reports. |
+| **How is it trained and measured?** | `duck_rl/train.py` | Trains a policy through its stages, tests each result, retries a miss once, and records the outcome. |
+| | `duck_rl/tests/` | The tests. Each measures one thing and writes a `.json` report into the run folder. |
+| | `duck_rl/results.py` | Builds [RESULTS.md](RESULTS.md) from the policy files and those reports. |
 | **What happened?** | [RESULTS.md](RESULTS.md) | Made automatically: every stage against its requirement, the best policy so far, every attempt. |
 
 Everything is run through one command, `duck.ps1`, with the policy's name first:
@@ -120,7 +120,7 @@ Extra measurements on the seed-42 stage-4 policy (one run, not part of the stage
   slightly worse: top speed 0.53 against 0.57 m/s, and 90% against 100% settling after a standing shove.
 - **Payload at 0.5 m/s:** every load up to 4 kg (8.8 lb) stayed up. That is twice the robot's weight; simulated
   servos do not heat or sag, so do not read it as a real limit.
-- **Facing the same way after a shove** (a heading hold outside the policy; `scripts/stand_test.py --face-back`): ends
+- **Facing the same way after a shove** (a heading hold outside the policy; `duck_rl/tests/stand_test.py --face-back`): ends
   within 2 degrees of where it started for shoves up to 1 m/s.
 - **Slippery floor** (grip 0.2 to 1.0): stays up at every level. This check has given erratic distances before.
 
@@ -171,7 +171,7 @@ for a body resting on contacts, instead of comparing the heading at the start an
 **Facing the same way after a shove (heading hold).** The policy has no sense of direction, so after recovery steps
 it stays facing wherever it ended up. A small controller outside the policy fixes that: when the robot faces more
 than 3° away from its starting direction it is given a turn command until it is within 1° again. No retraining.
-It is the `--face-back` option of `scripts/stand_test.py`.
+It is the `--face-back` option of `duck_rl/tests/stand_test.py`.
 
 | Shove | Furthest it turned | Ends off by, no hold | Ends off by, with hold |
 |---|---|---|---|
@@ -328,7 +328,7 @@ Two parts are not trained here:
 
 The trained runs from these studies were deleted on 2026-12-14; only the written results below remain. Their scripts were removed from the repository on 2026-12-14 because they do not apply to the stock robot; they are in the git history before that date.
 
-Each row is one trained policy, scored by `scripts/capability_test.py` on 1,024 robots. Single runs: differences
+Each row is one trained policy, scored by `duck_rl/tests/capability_test.py` on 1,024 robots. Single runs: differences
 of a few percent are within run-to-run luck.
 
 | Policy | Forward (m/s) | Sideways (m/s) | Turn (rad/s) | Shove survived (m/s) | Payload (kg) |
@@ -435,7 +435,7 @@ with extra mass on the body, and shoved at that speed. "Carries" is the heaviest
 
 Question: where does the flat-floor walker stop coping, and does the body shape move that point?
 
-`terrain_test.ps1` puts 60 robots on each tile of a strip of fixed-difficulty ground (`scripts/terrain_test.py`),
+The terrain test puts 60 robots on each tile of a strip of fixed-difficulty ground (`duck_rl/tests/terrain_test.py`),
 walks them at 0.3 m/s for 10 s, then repeats with a stop-and-stand. The policies have only ever trained on a flat
 hard floor and cannot sense the ground ahead. Figures are the share of robots still up after the walk.
 
@@ -550,22 +550,21 @@ Inside `open_duck_lab\`:
 | `duck_rl\ppo.py` | Settings of the learning algorithm. |
 | `duck_rl\params.py` | Reads `duck_params.toml` so the files above can use the values. |
 | `duck_rl\robot.py`, `duck_rl\model\` | The robot: joints, standing pose, servo strength, and the 3D model. |
-| `scripts\curriculum.py` | Trains a policy's stages one after another without supervision and tests each. |
-| `scripts\results.py` | Builds `RESULTS.md` from the policy files and the saved tests. |
-| `scripts\policy_file.py` | Reads the policy files and scores test reports against the pass marks. |
-| `scripts\capability_test.py` | The measuring stick: top speed, shove limit, payload, servo load. |
-| `scripts\stand_test.py` | Standing still and recovering from shoves. |
-| `scripts\transition_test.py` | Starts, stops and turns. |
-| `scripts\terrain_test.py` | Bumps, steps, ramps and slippery floors. |
-| `scripts\getup_test.py` | Getting up from random positions. |
+| `duck_rl\train.py` | Trains a policy's stages one after another without supervision and tests each. |
+| `duck_rl\results.py` | Builds `RESULTS.md` from the policy files and the saved tests. |
+| `duck_rl\policy_file.py` | Reads the policy files and scores test reports against the pass marks. |
+| `duck_rl\tests\capability_test.py` | The measuring stick: top speed, shove limit, payload, servo load. |
+| `duck_rl\tests\stand_test.py` | Standing still and recovering from shoves. |
+| `duck_rl\tests\transition_test.py` | Starts, stops and turns. |
+| `duck_rl\tests\terrain_test.py` | Bumps, steps, ramps and slippery floors. |
+| `duck_rl\tests\getup_test.py` | Getting up from random positions. |
 | `logs\rsl_rl\open_duck_mini_flat\` | One folder per walker training run: checkpoints, the settings used, the test reports. |
 | `logs\rsl_rl\open_duck_mini_getup\` | The same for the get-up policy. |
 | `logs\console\` | Text output of the training runs and the settings file each used. |
-| `logs\curriculum.log` | Progress of an update. |
+| `logs\train.log` | Progress of an update. |
 
-Why `duck_rl` is a folder of its own and not part of `scripts`: Isaac Lab loads a task by name from an
-installed Python package, so the task files have to live in one. `scripts` holds programs you start;
-`duck_rl` holds definitions those programs (and Isaac Lab's own train and play commands) look up.
+All the code is in `duck_rl`. The first group of files defines the learning problem; `train.py`, `results.py`,
+`policy_file.py` and `tests\` are the programs that train and measure it.
 
 ### 4. The commands
 
@@ -792,7 +791,7 @@ taught us.
 | Observation noise | Add noise to simulated sensors | Sensor terms in the task files | Prepares for real, imperfect sensors. |
 | Curriculum | Practise easy versions first, harder ones later | The stage order; terrain difficulty levels in stage 6 | Skills trained in order are kept more reliably than all at once. |
 | Fine-tuning | Start from a saved policy | Every stage after the first, in `policies\*.toml` | About 25 minutes a stage instead of over an hour. A fine-tuned policy keeps old habits. |
-| Pass marks and regression tests | Every stage has a test, and a new policy must still pass the old tests | `policies\*.toml`, `scripts\curriculum.py`, the `scripts\*_test.py` files | Several stages improved their own skill while breaking an earlier one. Without the old tests this would have gone unnoticed. |
+| Pass marks and regression tests | Every stage has a test, and a new policy must still pass the old tests | `policies\*.toml`, `duck_rl\train.py`, the `duck_rl\tests\*_test.py` files | Several stages improved their own skill while breaking an earlier one. Without the old tests this would have gone unnoticed. |
 | Repeat seeds | Train the same thing again with a different random seed | Chains `r1` (seed 42) and `r2` (seed 7) | One seed missed stage 3 twice; the other passed first try. A single run does not tell you whether a change helped. |
 | Diagnostics before retraining | Measure why a test failed before changing anything | `getup_test.py` reports tall, level, feet down and still separately | Get-up scored 0% standing. The breakdown showed 100% tall and still but 0% level, which pointed straight at the reward. |
 

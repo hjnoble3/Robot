@@ -17,7 +17,7 @@ and each group of robots gets a different command. Reported per group:
 
 Stage-3 pass marks are in ``PASS_MARKS``. Usage (from the project folder; ``duck.ps1 transition`` wraps this)::
 
-    uv run --extra isaacsim python scripts/transition_test.py --task <task> --checkpoint <model.pt> \
+    uv run --extra isaacsim python duck_rl/tests/transition_test.py --task <task> --checkpoint <model.pt> \
         --out transition.json physics=isaacsim_physx
 
 The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint
@@ -74,7 +74,7 @@ def tracking_miss(tracking: float, asked: float, is_turn: bool) -> float:
 # Stage-3 pass marks, applied to every group (the worst group decides).
 # They are set in policies/walker.toml (stage s3). tracking_miss is the speed error as a share of what is
 # allowed (see TRACK_SHARE, TRACK_FLOOR).
-from policy_file import stage_marks  # noqa: E402
+from duck_rl.policy_file import stage_marks  # noqa: E402
 
 PASS_MARKS = stage_marks("walker", "s3", prefix="transition_")
 

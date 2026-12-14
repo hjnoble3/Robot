@@ -77,18 +77,18 @@ switch ($Policy) {
     'help'    { Show-Help; return }
     'status'  { Show-GpuState; return }
     'params'  { Start-Process notepad.exe (Join-Path $PSScriptRoot 'duck_params.toml'); return }
-    'results' { & $python scripts\results.py; return }
+    'results' { & $python duck_rl\results.py; return }
 }
 if ($Policy -notin $policies) { throw "No policy named '$Policy'. Policies: $($policies -join ', '). Run .\duck.ps1 for help." }
 
 $extra = @(); foreach ($s in $Seed) { $extra += '--seed', $s }; if ($Stage) { $extra += '--stage', $Stage }
 switch ($Action) {
-    'update' { Show-GpuState; & $python scripts\curriculum.py $Policy update @extra }
-    'plan'   { & $python scripts\curriculum.py $Policy plan @extra }
-    'test'   { Show-GpuState; $r = @(); if ($Run) { $r = '--run', $Run }; & $python scripts\curriculum.py $Policy test @r }
+    'update' { Show-GpuState; & $python duck_rl\train.py $Policy update @extra }
+    'plan'   { & $python duck_rl\train.py $Policy plan @extra }
+    'test'   { Show-GpuState; $r = @(); if ($Run) { $r = '--run', $Run }; & $python duck_rl\train.py $Policy test @r }
     'play'   {
         $r = @(); if ($Run) { $r = '--run', $Run }
-        $best = @(& $python scripts\curriculum.py $Policy best @r)
+        $best = @(& $python duck_rl\train.py $Policy best @r)
         if ($LASTEXITCODE -ne 0) { return }
         $env:OPEN_DUCK_PARAMS = $best[1]   # the settings this run was trained with: the policy's inputs must match
         Write-Host "Playing $($best[0])"

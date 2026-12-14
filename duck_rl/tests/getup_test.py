@@ -9,7 +9,7 @@ the policy trained on), lets the policy run for 8 s, and reports by how each rob
 
 The stage-5 pass mark is 90% of all robots standing at the end. Usage (``duck.ps1 getup`` wraps this)::
 
-    uv run --extra isaacsim python scripts/getup_test.py --task OpenDuckLab-Getup-Open-Duck-Mini \
+    uv run --extra isaacsim python duck_rl/tests/getup_test.py --task OpenDuckLab-Getup-Open-Duck-Mini \
         --checkpoint <model.pt> --out getup.json physics=isaacsim_physx
 
 The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint
@@ -31,7 +31,7 @@ ROBOTS = 1000
 SECONDS = 8.0
 LANDED_AT = 0.6  # [s] after the drop, when the lying position is read
 STILL_SPEED = 0.08  # [m/s]
-from policy_file import stage_marks  # noqa: E402
+from duck_rl.policy_file import stage_marks  # noqa: E402
 
 PASS_SHARE = stage_marks("getup", "s5", prefix="getup_")["standing"][1]  # set in policies/getup.toml
 AT_LIMIT = 0.95  # a servo counts as "at its limit" above this fraction of its torque limit

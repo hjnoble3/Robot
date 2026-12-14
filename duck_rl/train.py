@@ -39,7 +39,7 @@ from policy_file import ROOT, latest_checkpoint, load_policy, read_attempts, rea
 UV = r"C:\isaacsim-projects\tools\uv-venv\Scripts\uv.exe"
 PHYSICS = "physics=isaacsim_physx"
 CONSOLE = ROOT / "logs" / "console"  # text output of training runs and the settings file each one used
-LOG = ROOT / "logs" / "curriculum.log"
+LOG = ROOT / "logs" / "train.log"
 TEST_MINUTES = 45
 SHARED = "all-seeds"  # a run every chain may use (the hand-trained stage-1 walker)
 QUIET = False
@@ -128,7 +128,7 @@ def test_policy(policy: dict, run_dir: Path, label: str, again: bool = False) ->
         out = run_dir / f"{test}.json"
         if out.exists() and not again:
             continue
-        arguments = ["run", "--extra", "isaacsim", "python", f"scripts\\{test}_test.py", "--task", info["task"]]
+        arguments = ["run", "--extra", "isaacsim", "python", f"duck_rl\\tests\\{test}_test.py", "--task", info["task"]]
         arguments += ["--checkpoint", str(checkpoint), "--label", label, "--out", str(out)]
         arguments += [*policy.get("test_args", {}).get(test, []), PHYSICS]
         run_step(f"{label} {test} test", arguments, run_dir / f"{test}.log", TEST_MINUTES, run_params(run_dir))

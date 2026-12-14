@@ -132,13 +132,13 @@ isaaclab = ["isaaclab", "isaaclab_newton", "isaaclab_ov", "isaaclab_physx"]
 [tool.ruff.lint.per-file-ignores]
 "**/__init__.py" = ["F401", "F403"]
 "**/__init__.pyi" = ["F401", "F403"]
-"scripts/**/*.py" = ["E402"]
+"duck_rl/tests/*.py" = ["E402"]
 
 [tool.ruff.format]
 docstring-code-format = true
 
 [tool.pyright]
-include = ["duck_rl", "scripts"]
+include = ["duck_rl"]
 exclude = ["**/__pycache__", "**/logs", ".git", ".venv", ".vscode"]
 typeCheckingMode = "basic"
 

@@ -1,6 +1,6 @@
 """Reads the policy files in ``policies/`` and scores saved test results against their pass marks.
 
-Plain Python, no simulator: used by ``curriculum.py`` and ``results.py``, and by the test scripts to look up
+Plain Python, no simulator: used by ``train.py`` and ``results.py``, and by the test scripts to look up
 the marks they print. A policy file lists stages; each stage has a ``pass`` table such as::
 
     [stages.pass]
@@ -185,7 +185,7 @@ def latest_checkpoint(run_dir: Path) -> Path | None:
 
 
 def read_attempts(policy: dict) -> list[dict]:
-    """Every run folder of this policy that has a ``stage.json`` (written by curriculum.py), oldest first."""
+    """Every run folder of this policy that has a ``stage.json`` (written by train.py), oldest first."""
     attempts = []
     for run_dir in sorted(p for p in policy["log_dir"].glob("*") if p.is_dir()):
         info = _json(run_dir / "stage.json")
