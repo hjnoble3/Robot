@@ -6,7 +6,8 @@ The starting point is the [Open Duck Mini v2](https://github.com/apirrone/Open_D
 trained for a candidate design with reinforcement learning (Isaac Lab on Isaac Sim's PhysX), the result is
 measured with a capability test, the design is changed, and the two are compared.
 
-- **New to this?** Read [LEARNING.md](LEARNING.md): the ideas, the files, the commands, how to read the output.
+- **New to this?** Read [LEARNING.md](LEARNING.md): the ideas, the files, the commands, how to read the output,
+  what each policy is for, how the learning algorithm works, and the reinforcement learning techniques used.
 - **Choosing parts?** Read [PARTS.md](PARTS.md): kinds of servos, batteries, computers and sensors, and what
   the datasheet numbers mean.
 - **Every tunable number** is in [duck_params.toml](duck_params.toml).

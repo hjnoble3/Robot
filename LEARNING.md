@@ -3,6 +3,9 @@
 This explains what the project does, the ideas behind it, what each file and script is for, and how to read
 the numbers that scroll past during training. Read it top to bottom once; after that the tables are for lookup.
 
+Sections 1 to 10 cover the project and its files. Sections 11 to 15 cover the policies, how the learning
+algorithm works, and the reinforcement learning techniques used here.
+
 ## 1. The idea in one page
 
 We want a small program, called a **policy**, that reads the robot's sensors 50 times a second and decides
@@ -63,18 +66,25 @@ Inside `open_duck_lab\`:
 |---|---|
 | `duck_params.toml` | **The one file you edit.** Every tunable number, each with a comment. |
 | `duck.ps1` | The command you run: train, play, measure. See section 4. |
-| `sensor_study.ps1` | Trains the same robot with different sensor sets and measures each. |
-| `knee_study.ps1` | Trains with the stock knee servo and with a stronger one, and measures each. |
+| `run_queue.ps1` | Trains the walker's stages one after another without supervision, tests each, and writes `queue_report.md`. |
+| `follow_on.ps1` | Extra runs that start when the queue ends. |
 | `scripts\capability_test.py` | The measuring stick: top speed, shove limit, payload, servo load. |
+| `scripts\stand_test.py` | Standing still and recovering from shoves. |
+| `scripts\transition_test.py` | Starts, stops and turns. |
+| `scripts\terrain_test.py` | Bumps, steps, ramps and slippery floors. |
+| `scripts\getup_test.py` | Getting up from random positions. |
+| `experiments\` | Archived studies (sensors, knee, speed, leg length), their scripts, settings files and logs. |
 | `src\open_duck_lab\assets\open_duck_mini.py` | The robot description: joints, standing pose, servo strength. |
 | `src\...\velocity\config\open_duck_mini\env_cfg.py` | The task: what the robot senses, is rewarded for, and when an episode ends. |
-| `src\...\velocity\mdp\rewards.py` | Our own reward formulas (gait clock, foot lift). |
+| `src\...\velocity\mdp\rewards.py` | Our own reward formulas (gait clock, foot lift, standing, get-up). |
+| `src\...\open_duck_mini\getup_env_cfg.py` | The get-up task. |
 | `src\...\velocity\mdp\observations.py` | Our own sensor formulas (foot switch, foot load cell). |
 | `src\...\agents\rsl_rl_ppo_cfg.py` | Settings of the learning algorithm. |
 | `src\open_duck_lab\params.py` | Reads `duck_params.toml` so the files above can use the values. |
 | `logs\rsl_rl\open_duck_mini_flat\` | One folder per training run: checkpoints, the settings used, the capability report. |
-| `variants\` | The settings files the study scripts generated. |
-| `train*.log`, `*_study.log` | Text output of training runs and study progress. |
+| `experiments\variants\` | The settings files the queue and study scripts generated. |
+| `experiments\logs\` | Text output of training runs. |
+| `queue.log`, `queue_report.md` | The queue's progress and results. |
 
 ## 4. The commands
 
@@ -110,16 +120,16 @@ Weights are in the `[rewards]` section of `duck_params.toml`. Positive is encour
 | Reward | Why it is there |
 |---|---|
 | `track_forward_side_speed`, `track_turn_rate` | The main job: move at the commanded speed and turn rate. |
-| `gait_contact` | Follow the gait clock: each foot has a scheduled turn to be in the air (0.3 s per step). |
+| `gait_contact` | Follow the gait clock: each foot has a scheduled turn to be in the air (0.225 s per step). |
 | `foot_lift` | Lift the foot whose turn it is, about 3 cm. Stops shuffling. |
 | `feet_slide` | Penalty for a foot that moves while touching the ground. |
 | `fall` | Large penalty for falling over. |
 | `tilt`, `bounce`, `wobble` | Keep the body level and steady. |
 | `torque`, `joint_acceleration`, `action_jitter` | Move smoothly and do not strain the servos. |
 | `joint_limits`, `hip_splay` | Stay away from the ends of joint travel and keep the legs under the body. |
-| `stand_still_pose` | When told to stand, actually stand. |
+| `stand_still_pose`, `stand_feet_down`, `stand_joint_speed`, `stand_torque` | When told to stand: hold the standing pose, keep both feet down, stop moving, and relax the servos. |
 
-**The gait clock.** A timer runs from 0 to 1 every 0.6 seconds. The left foot's turn is the first 40% of the
+**The gait clock.** A timer runs from 0 to 1 every 0.45 seconds. The left foot's turn is the first 40% of the
 cycle, the right foot's turn starts half a cycle later. The policy is shown the clock, so it knows whose turn
 it is. This removes the one-leg loophole because holding one foot up is wrong half the time. The price is that
 the step rhythm is chosen by us (`[gait]` in the params file) instead of discovered by the policy.
@@ -187,7 +197,8 @@ Use these numbers to **compare designs**, not as guarantees.
 | Sensor study | IMU only, foot switches, foot load cells: all walk, results within noise of each other on flat ground. | Exact body speed is not needed. Foot sensors are not decisive on flat ground. |
 | Stronger shoves (0.5 m/s) | Both sensor sets now survive shoves 2.5 times harder. | Train with the disturbances you want to survive. |
 | Finding | Knee servos are at their torque limit about 30% of the time. | The knee is the weak point of the design. |
-| Knee study | Stock knee against a 5 N·m, 8 rad/s knee. | (in progress) |
+| Knee study | Stock knee against a 5 N·m, 8 rad/s knee. | Done; results are in the README under archived experiments. |
+| Back to stock, skills in order | Standing, shoves, starts and stops, fast walking, get-up, each with a pass mark. | See sections 11 and 13. |
 
 Each row is one trained policy per variant. Training has some luck in it, so differences of a few percent
 between two runs are not meaningful.
@@ -207,13 +218,137 @@ Two cautions. A fine-tuned policy keeps old habits, so it may not fully exploit 
 And comparisons are only fair if both sides got the same treatment, which is why the knee study fine-tunes
 the stock knee for the same number of iterations as the strong one.
 
-## 11. Roadmap
+## 11. The policies in this project and what each is for
 
-1. Knee servo choice (now).
-2. Head joints the policy can aim, and a crouch/sit height command.
-3. Faster walking: widen the commanded speed range in stages.
-4. Slopes and rough ground. This is where foot sensors are expected to matter.
-5. Scaling the robot up or down, and re-checking servo loads at each size.
-6. An Isaac Sim scene with a head camera; go-to, follow and avoid behaviours on top of the walking policy.
-7. Getting up after a fall; jumping (experimental).
-8. Real robot: sensor noise, delays, and transfer tests.
+A policy is trained for one job. Its job is fixed by four things: what it senses, what it outputs, what it is
+rewarded for, and how each practice attempt starts and ends. Change any of the four and you have a different
+policy.
+
+| | Walker | Get-up | Navigator (planned) |
+|---|---|---|---|
+| Goal in one line | Move the body at the speed and turn rate it is told, or stand still, without falling | From any position on the floor, end up standing still | Decide where to go and where to look |
+| Senses | Tilt and rotation rate (IMU), joint angles and speeds, its last action, the speed command, the step clock, foot switches | Tilt and rotation rate, joint angles and speeds, its last action | Where the target and obstacles are, inside the head's field of view |
+| Outputs | A target angle for each leg servo, 50 times a second | The same | A speed and turn command for the walker, and a head direction, a few times a second |
+| Each attempt starts | Standing, then given a random command | Dropped in a random orientation with random joint angles | Standing, with a random goal |
+| Each attempt ends | After 20 s, or early on a fall | After 8 s (falling does not end it; it is already down) | On arrival, collision or time-out |
+| Task name | `OpenDuckLab-Velocity-Flat-Open-Duck-Mini` | `OpenDuckLab-Getup-Open-Duck-Mini` | Not written yet |
+| Status | Stages 1 to 4 passed by one policy; top speed about 1.0 m/s (2.2 mph) | Passes: 100% standing after 8 s (one seed) | Planned |
+
+Why separate policies: walking and getting up pull in opposite directions. The walker is punished heavily for
+falling and its attempts end when it falls, so it never practises being on the floor. The get-up policy spends
+all its time on the floor. One policy for both is possible but much harder to train and to debug. On the robot,
+a simple rule picks which one runs: if the body is tilted past a limit, hand over to get-up; once standing
+still, hand back to the walker.
+
+### The walker's stages
+
+The walker is one policy that is improved in stages. Each stage changes the practice (commands, shoves, ground)
+and has a test with a pass mark. A later stage must also keep the earlier marks, otherwise it is rejected.
+
+| Stage | What the practice adds | What the test checks |
+|---|---|---|
+| 1 Standing still | A share of robots are told "zero speed" | Feet stay down, no drifting or turning, little servo effort |
+| 2 Standing, bumped | Shoves while standing | After a 0.8 m/s shove it takes a step if needed and settles back to still |
+| 3 Starts, stops, turns | Commands change every 2 to 6 s; stricter turning reward | Reaches the new speed, turns at the rate asked, stands still at the end, 99% stay up |
+| 4 Walking, bumped | Harder and more frequent shoves while walking | Stays up after a 0.8 m/s shove mid-stride |
+| 6 Household ground | Thresholds, rug edges, gentle ramps | Crosses bumps and ramps of set sizes |
+| 7 Fast walking | A wider range of speed commands | Top speed of 1.0 m/s (2.2 mph) with 90% staying up |
+
+Stage 5 is the get-up policy. Stage 6 has missed on every attempt so far: the walker cannot see the ground, so
+it can only react after a foot hits something.
+
+## 12. How the learning works (PPO, step by step)
+
+The algorithm is PPO (Proximal Policy Optimization). The settings are in `agents\rsl_rl_ppo_cfg.py` and the
+`[training]` section of `duck_params.toml`. One iteration does this:
+
+1. **Collect.** Every robot acts for 24 control steps (about half a second). With 4,096 robots that is 98,304
+   steps of experience. The policy does not output one exact action. It outputs a preferred action plus some
+   random variation, and that variation is how it tries new things.
+2. **Score.** Each step gets its reward. A step is also credited with part of the rewards that followed it,
+   because a good action often pays off later (a well-placed foot prevents a fall a second afterwards).
+3. **Judge against expectation.** A second network, the **critic**, predicts how much total reward to expect
+   from each situation. The useful signal is the difference: did this action turn out better or worse than
+   expected? That difference is called the **advantage**.
+4. **Update.** Actions with a positive advantage are made more likely, negative ones less likely. The same
+   batch is reused 5 times, split into 4 parts each time.
+5. **Do not move too far.** The update is limited so the new policy stays close to the old one. A big jump
+   based on half a second of data can destroy a working gait. This limit is the "proximal" in the name.
+6. Throw the batch away and collect a fresh one with the updated policy.
+
+The settings, and what each one does:
+
+| Setting | Value here | What it controls | If too low | If too high |
+|---|---|---|---|---|
+| `num_robots` | 2,048 to 4,096 | Experience per iteration | Noisy, unreliable updates | Slower iterations, more memory |
+| `steps_per_iteration` | 24 | How long robots act before each update | Too little data per update | Policy updates rarely |
+| Discount (`gamma`) | 0.99 | How far ahead rewards count. 0.99 at 50 steps a second is roughly 2 seconds | Short-sighted: will not accept a small cost now for a later gain | Slow to learn; blames actions for things long after |
+| `lam` | 0.95 | How much the advantage trusts real outcomes against the critic's guess | Relies on a critic that may be wrong | Noisy |
+| Clip (`clip_param`) | 0.2 | The limit in step 5 | Learns slowly | Gaits can collapse mid-training |
+| `learning_rate` | 0.001, adaptive | Size of each update. It is raised or lowered automatically to keep the policy change near a target (`desired_kl` 0.01) | Slow | Unstable |
+| `entropy` | 0.008 | A small bonus for keeping the actions varied | Settles early on a poor habit (for example, standing still) | Stays jittery |
+| `hidden_layers` | 256, 128, 128 | Size of the network | Cannot represent the skill | Slower, no gain |
+
+PPO is called **on-policy**: it only learns from experience collected by the current policy. That wastes data,
+but simulation makes data cheap, and PPO is stable and simple. That is why nearly all walking robots trained in
+simulation use it.
+
+## 13. Techniques used in this project
+
+Each of these is a standard method. The table says what it is, where it appears here, and what it cost or
+taught us.
+
+| Technique | What it is | Where it is used here | What we learned |
+|---|---|---|---|
+| Reward shaping | Building the reward from many small terms that guide the policy toward the behaviour | `[rewards]` in the params file | The policy maximises the reward exactly as written. A foot-height reward produced one-legged standing; a "be tall and upright" reward produced a robot leaning at 20 degrees on straight legs. |
+| Tolerance on tracking rewards | A tracking reward pays in full when the error is near zero and fades to nothing outside a tolerance | `track_forward_side_tolerance`, `track_turn_tolerance` | With a narrow tolerance, a speed the robot cannot reach pays nothing whether it tries or not, so it learned to give up. Widening it from 0.1 to 0.2 m/s fixed fast walking. |
+| Command conditioning | The command is an input, so one policy covers a range of speeds and directions | `[commands]` | The policy is only good inside the range it practised. |
+| Phase clock | A timer input that schedules each foot's turn | `[gait]` | Closes the one-leg loophole. The price is that we choose the step rhythm. |
+| Early termination | End the attempt at a fall | `[termination]` | Stops the policy wasting practice on hopeless states. It also means the walker never learns to recover from the floor. |
+| Domain randomization | Vary grip, mass and shoves between robots | `[disturbances]` | Policies survive what they practised. Shove training also lowered top speed, by 0.1 to 0.4 m/s depending on the run. |
+| Privileged critic | The critic sees exact values the robot cannot measure. Also called asymmetric actor-critic | `privileged_critic = true` | Steadier training at no cost on the robot, because the critic is discarded. |
+| Observation noise | Add noise to simulated sensors | Sensor terms in the task files | Prepares for real, imperfect sensors. |
+| Curriculum | Practise easy versions first, harder ones later | The stage order; terrain difficulty levels in stage 6 | Skills trained in order are kept more reliably than all at once. |
+| Fine-tuning | Start from a saved policy | `.\duck.ps1 train -From ...` | About 25 minutes a stage instead of over an hour. A fine-tuned policy keeps old habits. |
+| Pass marks and regression tests | Every stage has a test, and a new policy must still pass the old tests | `run_queue.ps1`, the `scripts\*_test.py` files | Several stages improved their own skill while breaking an earlier one. Without the old tests this would have gone unnoticed. |
+| Repeat seeds | Train the same thing again with a different random seed | Chains `r1` (seed 42) and `r2` (seed 7) | One seed missed stage 3 twice; the other passed first try. A single run does not tell you whether a change helped. |
+| Diagnostics before retraining | Measure why a test failed before changing anything | `getup_test.py` reports tall, level, feet down and still separately | Get-up scored 0% standing. The breakdown showed 100% tall and still but 0% level, which pointed straight at the reward. |
+
+One more fact worth knowing: starting from the same policy with the same seed and settings gives exactly the
+same result. A repeat only tells you something new if the seed or a setting is different.
+
+## 14. Techniques not used yet, and when they would help
+
+| Technique | What it is | When we would use it |
+|---|---|---|
+| Teacher-student distillation | Train a "teacher" that sees everything (exact ground heights, forces), then train a "student" with only real sensors to copy it | Stage 6. A teacher that sees the ground learns to step over things; the student learns to do it from a cheap distance sensor. |
+| History or memory inputs | Give the policy its last several readings, or a network with memory, so it can infer what it cannot measure (grip, payload, slope) | Slippery floors, carrying loads, and moving to the real robot |
+| Imitation of reference motion | Reward the policy for resembling a recorded or animated motion | A more natural, character-like walk. The original Open Duck project trains this way. |
+| Hierarchical control | A slow policy gives commands to a fast one | The navigator on top of the walker |
+| Off-policy methods (SAC, TD3) | Reuse old experience many times | When data is expensive, such as learning on the real robot. In simulation PPO is simpler. |
+| Model-based methods | Learn a model of how the world responds and plan inside it | Same case: scarce real-world data |
+| Population-based training | Run many trainings with different settings, copy the best ones and vary them | Automatic tuning of reward weights. Needs many times the computer time. |
+| Automated reward design | A language model writes and revises reward code from the results | An option when hand-tuning rewards stalls |
+| System identification | Measure the real servos and robot, and set the simulation to match | Before building. The servo values here already come from the Open Duck project's measurements. |
+
+## 15. How to read a result and decide what to do next
+
+1. Start with the test, not the training reward. Reward tells you the policy got better at what you paid for.
+   The test tells you whether that is what you wanted.
+2. If a test fails, find which part failed. "Fell over", "stood but leaning" and "walked but too slowly" have
+   different causes.
+3. Check whether the robot could do it at all. A servo at its limit most of the time is a hardware limit, and
+   no reward change will fix it.
+4. If it could, ask what the policy was paid for instead. Most failures here were the policy doing exactly what
+   the reward said.
+5. Change one thing, retrain from the last good policy, and run every earlier test again.
+6. Before believing a small difference, repeat with another seed.
+
+Where results are kept: `queue_report.md` (one row per attempt), each run folder under `logs\rsl_rl\`
+(`capability.json`, `stand.json`, `transition.json`, `terrain.json` and the settings used), and the README's
+"Where things stand" table.
+
+## 16. Roadmap
+
+The current order of work and the state of each stage are in [README.md](README.md), under "Where things stand"
+and "Skills plan".
