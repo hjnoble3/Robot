@@ -291,7 +291,7 @@ Two parts are not trained here:
 
 ## Archived experiments: results
 
-The runs from these studies are in `logs/rsl_rl/archive/`. Their scripts were removed from the repository on 2026-12-14 because they do not apply to the stock robot; they are in the git history before that date.
+The trained runs from these studies were deleted on 2026-12-14; only the written results below remain. Their scripts were removed from the repository on 2026-12-14 because they do not apply to the stock robot; they are in the git history before that date.
 
 Each row is one trained policy, scored by `scripts/capability_test.py` on 1,024 robots. Single runs: differences
 of a few percent are within run-to-run luck.
