@@ -76,7 +76,6 @@ Inside `open_duck_lab\`:
 | `scripts\transition_test.py` | Starts, stops and turns. |
 | `scripts\terrain_test.py` | Bumps, steps, ramps and slippery floors. |
 | `scripts\getup_test.py` | Getting up from random positions. |
-| `experiments\` | Notes on the archived studies (sensors, knee, speed, leg length) and the shelved design sheet. |
 | `src\open_duck_lab\assets\open_duck_mini.py` | The robot description: joints, standing pose, servo strength. |
 | `src\...\velocity\config\open_duck_mini\env_cfg.py` | The task: what the robot senses, is rewarded for, and when an episode ends. |
 | `src\...\velocity\mdp\rewards.py` | Our own reward formulas (gait clock, foot lift, standing, get-up). |

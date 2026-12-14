@@ -18,7 +18,7 @@ measured with a capability test, the design is changed, and the two are compared
 ## Where things stand
 
 The project is on the stock Open Duck Mini v2: stock body, stock servo on every joint. Earlier body and servo
-experiments are archived in `experiments/` (results further down). Skills are trained one at a time, in the order
+experiments are written up further down. Skills are trained one at a time, in the order
 below, and each has a test with a pass mark before the next one starts.
 
 | Stage | Skill | State |
@@ -49,7 +49,6 @@ Every stage trains with varied grip, weight and shoves, so the result has a chan
 | `duck.ps1` | The one command for all of the above. |
 | `src/open_duck_lab/` | The robot model and the task definitions (observations, rewards, when an attempt ends). |
 | [LEARNING.md](LEARNING.md), [PARTS.md](PARTS.md) | Guides, written by hand. |
-| `experiments/` | Notes on the archived body and servo studies, and the shelved design sheet. |
 
 ```
 .\duck.ps1 plan                 print the walker's stages and requirements
