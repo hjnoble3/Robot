@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
-PARAMS_FILE = Path(os.environ.get("OPEN_DUCK_PARAMS", Path(__file__).resolve().parents[2] / "duck_params.toml"))
+PARAMS_FILE = Path(os.environ.get("OPEN_DUCK_PARAMS", Path(__file__).resolve().parents[1] / "duck_params.toml"))
 
 
 def _load() -> SimpleNamespace:

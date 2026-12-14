@@ -27,11 +27,10 @@ from isaaclab.utils.noise import UniformNoiseCfg as Unoise
 
 from isaaclab_tasks.core.velocity import mdp
 
-from open_duck_lab.assets.open_duck_mini import BASE_BODY, LEG_JOINTS
-from open_duck_lab.params import P
-
-from ... import mdp as duck_mdp
-from .env_cfg import OpenDuckMiniFlatEnvCfg
+from . import rewards as duck_rew
+from .params import P
+from .robot import BASE_BODY, LEG_JOINTS
+from .walker_task import OpenDuckMiniFlatEnvCfg
 
 U = getattr(P, "getup", SimpleNamespace())
 
@@ -51,15 +50,15 @@ ROBOT_JOINTS = SceneEntityCfg("robot", joint_names=GETUP_JOINTS)
 class GetupRewards:
     """Reward terms. Each weight is multiplied by the 0.02 s control step."""
 
-    upright = RewTerm(func=duck_mdp.getup_upright, weight=setting("upright", 1.0))
-    height = RewTerm(func=duck_mdp.getup_height, weight=setting("height", 2.0), params=HEIGHTS)
+    upright = RewTerm(func=duck_rew.getup_upright, weight=setting("upright", 1.0))
+    height = RewTerm(func=duck_rew.getup_height, weight=setting("height", 2.0), params=HEIGHTS)
     stand_pose = RewTerm(
-        func=duck_mdp.getup_stand_pose,
+        func=duck_rew.getup_stand_pose,
         weight=setting("stand_pose", 3.0),
         params={**HEIGHTS, "tolerance": setting("stand_pose_tolerance", 0.35), "asset_cfg": ROBOT_JOINTS},
     )
     stand_motion = RewTerm(
-        func=duck_mdp.getup_stand_motion, weight=setting("stand_motion", -0.02), params={**HEIGHTS, "asset_cfg": ROBOT_JOINTS}
+        func=duck_rew.getup_stand_motion, weight=setting("stand_motion", -0.02), params={**HEIGHTS, "asset_cfg": ROBOT_JOINTS}
     )
     action_rate = RewTerm(func=mdp.action_rate_l2, weight=setting("action_jitter", -0.01))
     torque = RewTerm(func=mdp.joint_torques_l2, weight=setting("torque", -2.0e-4), params={"asset_cfg": ROBOT_JOINTS})

@@ -1,9 +1,10 @@
 # The get-up policy: a separate policy from the walker, used when the robot is on the floor.
 #
-#   .\duck.ps1 plan -Skill getup       print this as a plan
-#   .\duck.ps1 auto -Skill getup       train it, test it, write RESULTS.md
+#   .\duck.ps1 getup             create or update it: train what is missing or changed, test, write RESULTS.md
+#   .\duck.ps1 getup plan        print this as a plan, and what an update would train
+#   .\duck.ps1 getup play        watch the best get-up policy so far
 #
-# Its reward weights are in getup_env_cfg.py (src\open_duck_lab\tasks\velocity\config\open_duck_mini).
+# Its rewards are in duck_rl\getup_task.py.
 # On the robot a simple rule picks the policy: tilted past a limit -> get-up; standing still -> walker.
 
 [policy]
@@ -18,8 +19,6 @@ robots = 4096
 seeds = [42, 7]
 tests = ["getup"]
 columns = ["getup_standing", "getup_time_s"]
-
-# No [start]: this policy is trained from scratch.
 
 [[stages]]
 id = "s5"

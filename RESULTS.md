@@ -1,6 +1,6 @@
 # Results
 
-Written by `scripts/results.py` on 2026-12-14 13:44. Do not edit: run `.\duck.ps1 results` to rebuild it.
+Written by `scripts/results.py`. Do not edit: run `.\duck.ps1 results` to rebuild it.
 
 Every figure is from simulation, on the stock Open Duck Mini. Real servos have gear slop, voltage sag and
 heat, so real limits are lower. A policy is tested on 100 to 1,000 robots at once; a share such as 96% is the
@@ -65,7 +65,7 @@ the run was tested before that measurement existed.
 
 | Run | Chain | Stage | Try | Seed | Verdict | Stages met | Shove standing | Start/stop: up | Speed error | Shove walking | Top speed | Threshold | Step up | Ramp up |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `2026-12-12_12-41-40_stand_v1` | start | s1 | 1 | 42 | accepted | s1 | 92% | 97% | - | 83% | 0.96 m/s | 1.5 cm | 0 cm | 5 deg |
+| `2026-12-12_12-41-40_stand_v1` | all-seeds | s1 | 1 | 42 | accepted | s1 | 92% | 97% | - | 83% | 0.96 m/s | 1.5 cm | 0 cm | 5 deg |
 | `2026-12-12_15-36-52_q1_s2_try1` | seed42 | s2 | 1 | 42 | accepted | s1 s2 s4 | 99% | 77% | - | 98% | 0.97 m/s | 1.5 cm | 1 cm | 5 deg |
 | `2026-12-12_16-11-30_q1_s3_try1` | first-queue-42 | s3 | 1 | 42 | miss | s1 s2 s4 | 100% | 100% | - | 97% | 0.93 m/s | 2 cm | 1 cm | 5 deg |
 | `2026-12-12_16-45-44_q1_s3_try2` | first-queue-42 | s3 | 2 | 42 | miss | s1 s2 s4 | 98% | 100% | - | 97% | 0.98 m/s | 2 cm | 1 cm | 5 deg |

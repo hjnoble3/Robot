@@ -16,7 +16,7 @@ Measured from 2 s to the end, over the robots that stayed up:
                  summed over the ten leg servos [N*m] (what heats the servos and drains the battery)
 * settled        for shoves: share of robots that are up and still (under 5 cm/s) over the last 2 s
 
-Usage (from the project folder; ``duck.ps1 stand`` wraps this)::
+Usage (from the project folder; ``duck.ps1 <policy> test`` runs it)::
 
     uv run --extra isaacsim python scripts/stand_test.py --task <task> --checkpoint <model.pt> \
         --out stand.json physics=isaacsim_physx
@@ -92,7 +92,7 @@ def main() -> int:
 
     from isaaclab_tasks.utils import resolve_task_config
 
-    import open_duck_lab.tasks  # noqa: F401  (registers the duck task)
+    import duck_rl  # noqa: F401  (registers the duck task)
 
     groups = [("still", 0.0)] + [("payload", v) for v in PAYLOADS] + [("shove", v) for v in SHOVES]
     args_cli = backend._parse_args(["--num_envs", str(len(groups) * ROBOTS_PER_GROUP), *rest])
@@ -148,8 +148,8 @@ def main() -> int:
 
 def run_trial(env, policy, groups: list) -> dict:
     """Stand every robot under its group's condition and return the measurements."""
-    from open_duck_lab.assets.open_duck_mini import BASE_BODY, FOOT_BODIES, KNEE_TORQUE_LIMIT, LEG_JOINTS
-    from open_duck_lab.params import P
+    from duck_rl.params import P
+    from duck_rl.robot import BASE_BODY, FOOT_BODIES, KNEE_TORQUE_LIMIT, LEG_JOINTS
 
     base = env.unwrapped
     device = base.device

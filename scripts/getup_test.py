@@ -58,7 +58,7 @@ def main() -> int:
 
     from isaaclab_tasks.utils import resolve_task_config
 
-    import open_duck_lab.tasks  # noqa: F401  (registers the duck tasks)
+    import duck_rl  # noqa: F401  (registers the duck tasks)
 
     args_cli = backend._parse_args(["--num_envs", str(ROBOTS), *rest])
     installed_version = check_rsl_rl_version()
@@ -101,13 +101,13 @@ def main() -> int:
 
 
 def run_trial(env, policy) -> dict:
-    from open_duck_lab.assets.open_duck_mini import FOOT_BODIES, KNEE_TORQUE_LIMIT
-    from open_duck_lab.params import P
-    from open_duck_lab.tasks.velocity.config.open_duck_mini.getup_env_cfg import (
+    from duck_rl.getup_task import (
         GETUP_JOINTS,
         LYING_HEIGHT,
         STANDING_HEIGHT,
     )
+    from duck_rl.params import P
+    from duck_rl.robot import FOOT_BODIES, KNEE_TORQUE_LIMIT
 
     base = env.unwrapped
     device = base.device

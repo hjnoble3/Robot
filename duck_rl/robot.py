@@ -6,18 +6,16 @@ Servo parameters and the home pose come from the author's training model in Open
 """
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
-
-from isaaclab_newton.sim.schemas import NewtonArticulationCfg
-from isaaclab_physx.sim.schemas import PhysxArticulationCfg, PhysxRigidBodyCfg
 
 import isaaclab.sim as sim_utils
 from isaaclab.actuators import ImplicitActuatorCfg
 from isaaclab.assets.articulation import ArticulationCfg
+from isaaclab_newton.sim.schemas import NewtonArticulationCfg
+from isaaclab_physx.sim.schemas import PhysxArticulationCfg, PhysxRigidBodyCfg
 
-from open_duck_lab.params import P
-
-from . import OPEN_DUCK_LAB_ASSETS_DIR
+from .params import P
 
 LEG_JOINTS = [".*_hip_yaw", ".*_hip_roll", ".*_hip_pitch", ".*_knee", ".*_ankle"]
 """The ten leg joints driven by the walking policy."""
@@ -58,10 +56,8 @@ _KNEE_SERVO.update({_SERVO_KEYS[k]: v for k, v in vars(getattr(P, "servo_knee", 
 KNEE_TORQUE_LIMIT = _KNEE_SERVO["effort_limit_sim"]  # [N*m]
 KNEE_SPEED_LIMIT = _KNEE_SERVO["velocity_limit_sim"]  # [rad/s]
 
-# Robot model: the stock duck unless duck_params.toml has  [body] model = "<folder under assets/data>".
-# Variants are built by make_robot.ps1, which also records the height to spawn them at.
-MODEL = getattr(getattr(P, "body", SimpleNamespace()), "model", "open_duck_mini_v2")
-_MODEL_DIR = OPEN_DUCK_LAB_ASSETS_DIR / MODEL
+# Robot model: the stock duck, in the model folder next to this file.
+_MODEL_DIR = Path(__file__).resolve().parent / "model"
 _INFO_FILE = _MODEL_DIR / "model_info.json"
 SPAWN_HEIGHT = json.loads(_INFO_FILE.read_text())["spawn_height"] if _INFO_FILE.exists() else 0.16  # [m]
 

@@ -24,10 +24,10 @@ from isaaclab.utils.noise import UniformNoiseCfg as Unoise
 from isaaclab_tasks.core.velocity import mdp
 from isaaclab_tasks.core.velocity.velocity_env_cfg import LocomotionVelocityRoughEnvCfg, RewardsCfg
 
-from open_duck_lab.assets.open_duck_mini import BASE_BODY, FOOT_BODIES, LEG_JOINTS, OPEN_DUCK_MINI_CFG
-from open_duck_lab.params import P
-
-from ... import mdp as duck_mdp
+from . import observations as duck_obs
+from . import rewards as duck_rew
+from .params import P
+from .robot import BASE_BODY, FOOT_BODIES, LEG_JOINTS, OPEN_DUCK_MINI_CFG
 
 R = P.rewards
 G = P.gait
@@ -104,7 +104,7 @@ class DuckRewards(RewardsCfg):
     # -- gait: a clock schedules each foot's turn; the base task's free-form air-time reward is off
     feet_air_time = None
     gait_contact = RewTerm(
-        func=duck_mdp.gait_contact,
+        func=duck_rew.gait_contact,
         weight=R.gait_contact,
         params={
             "command_name": "base_velocity",
@@ -114,7 +114,7 @@ class DuckRewards(RewardsCfg):
         },
     )
     foot_lift = RewTerm(
-        func=duck_mdp.gait_foot_lift,
+        func=duck_rew.gait_foot_lift,
         weight=R.foot_lift,
         params={
             "command_name": "base_velocity",
@@ -144,22 +144,22 @@ class DuckRewards(RewardsCfg):
         params={"asset_cfg": SceneEntityCfg("robot", joint_names=[".*_hip_yaw", ".*_hip_roll"])},
     )
     stand_still = RewTerm(
-        func=duck_mdp.stand_still_joint_deviation,
+        func=duck_rew.stand_still_joint_deviation,
         weight=R.stand_still_pose,
         params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot", joint_names=LEG_JOINTS)},
     )
     stand_feet_down = RewTerm(
-        func=duck_mdp.stand_feet_off_ground,
+        func=duck_rew.stand_feet_off_ground,
         weight=getattr(R, "stand_feet_down", 0.0),
         params={"command_name": "base_velocity", "sensor_cfg": SceneEntityCfg("contact_forces", body_names=FOOT_BODIES)},
     )
     stand_joint_speed = RewTerm(
-        func=duck_mdp.stand_joint_speed,
+        func=duck_rew.stand_joint_speed,
         weight=getattr(R, "stand_joint_speed", 0.0),
         params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot", joint_names=LEG_JOINTS)},
     )
     stand_torque = RewTerm(
-        func=duck_mdp.stand_torque,
+        func=duck_rew.stand_torque,
         weight=getattr(R, "stand_torque", 0.0),
         params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot", joint_names=LEG_JOINTS)},
     )
@@ -179,9 +179,9 @@ class DuckCriticObs(ObsGroup):
     joint_pos = ObsTerm(func=mdp.joint_pos_rel)
     joint_vel = ObsTerm(func=mdp.joint_vel_rel)
     actions = ObsTerm(func=mdp.last_action)
-    gait_phase = ObsTerm(func=duck_mdp.gait_phase, params={"period": G.period, "command_name": CLOCK_COMMAND})
-    foot_contact = ObsTerm(func=duck_mdp.foot_contact, params={"sensor_cfg": FOOT_SENSOR})
-    foot_load = ObsTerm(func=duck_mdp.foot_load, params={"sensor_cfg": FOOT_SENSOR})
+    gait_phase = ObsTerm(func=duck_rew.gait_phase, params={"period": G.period, "command_name": CLOCK_COMMAND})
+    foot_contact = ObsTerm(func=duck_obs.foot_contact, params={"sensor_cfg": FOOT_SENSOR})
+    foot_load = ObsTerm(func=duck_obs.foot_load, params={"sensor_cfg": FOOT_SENSOR})
 
     def __post_init__(self):
         self.enable_corruption = False
@@ -231,15 +231,15 @@ class OpenDuckMiniFlatEnvCfg(LocomotionVelocityRoughEnvCfg):
         self.observations.policy.height_scan = None
         # gait clock, so the policy knows which foot's turn it is to step
         policy = self.observations.policy
-        policy.gait_phase = ObsTerm(func=duck_mdp.gait_phase, params={"period": G.period, "command_name": CLOCK_COMMAND})
+        policy.gait_phase = ObsTerm(func=duck_rew.gait_phase, params={"period": G.period, "command_name": CLOCK_COMMAND})
         # sensors: see [sensors] in duck_params.toml
         if not S.true_body_velocity:
             policy.base_lin_vel = None
         if S.foot_contact:
-            policy.foot_contact = ObsTerm(func=duck_mdp.foot_contact, params={"sensor_cfg": FOOT_SENSOR})
+            policy.foot_contact = ObsTerm(func=duck_obs.foot_contact, params={"sensor_cfg": FOOT_SENSOR})
         if S.foot_load:
             policy.foot_load = ObsTerm(
-                func=duck_mdp.foot_load, params={"sensor_cfg": FOOT_SENSOR}, noise=Unoise(n_min=-0.05, n_max=0.05)
+                func=duck_obs.foot_load, params={"sensor_cfg": FOOT_SENSOR}, noise=Unoise(n_min=-0.05, n_max=0.05)
             )
         if S.privileged_critic:
             self.observations.critic = DuckCriticObs()

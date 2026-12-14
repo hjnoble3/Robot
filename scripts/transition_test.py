@@ -100,7 +100,7 @@ def main() -> int:
 
     from isaaclab_tasks.utils import resolve_task_config
 
-    import open_duck_lab.tasks  # noqa: F401  (registers the duck task)
+    import duck_rl  # noqa: F401  (registers the duck task)
 
     args_cli = backend._parse_args(["--num_envs", str(len(COMMANDS) * ROBOTS_PER_GROUP), *rest])
     installed_version = check_rsl_rl_version()
@@ -154,7 +154,7 @@ def main() -> int:
 
 def run_trial(env, policy) -> dict:
     """Run the stand - command - stand timeline and return the measurements per group."""
-    from open_duck_lab.assets.open_duck_mini import FOOT_BODIES
+    from duck_rl.robot import FOOT_BODIES
 
     base = env.unwrapped
     device = base.device

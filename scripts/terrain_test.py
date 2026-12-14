@@ -128,9 +128,10 @@ def main() -> int:
         create_rsl_rl_runner,
         handle_deprecated_rsl_rl_cfg,
     )
+
     from isaaclab_tasks.utils import resolve_task_config
 
-    import open_duck_lab.tasks  # noqa: F401  (registers the duck task)
+    import duck_rl  # noqa: F401  (registers the duck task)
 
     generator, tiles = build_tiles([k for k in own_args.only.split(",") if k])
     if not tiles:
@@ -198,8 +199,8 @@ def main() -> int:
 
 def run_trials(env, policy, tiles: list) -> dict:
     """Run the walk and stand trials on every tile and return the results."""
-    from open_duck_lab.assets.open_duck_mini import KNEE_TORQUE_LIMIT, LEG_JOINTS
-    from open_duck_lab.params import P
+    from duck_rl.params import P
+    from duck_rl.robot import KNEE_TORQUE_LIMIT, LEG_JOINTS
 
     base = env.unwrapped
     device = base.device

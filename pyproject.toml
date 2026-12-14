@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.entry-points."isaaclab.tasks"]
-open_duck_lab = "open_duck_lab.tasks"
+open_duck_lab = "duck_rl"
 
 [project.optional-dependencies]
 all = ["isaaclab-dev[all]"]
@@ -99,7 +99,8 @@ override-dependencies = [
 "torchvision" = { index = "pytorch-cu130" }
 
 [tool.uv.build-backend]
-module-name = "open_duck_lab"
+module-name = "duck_rl"
+module-root = ""
 
 [tool.ruff]
 line-length = 120
@@ -109,7 +110,7 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["open_duck_lab"]
+known-first-party = ["duck_rl"]
 section-order = [
     "future",
     "standard-library",
@@ -137,7 +138,7 @@ isaaclab = ["isaaclab", "isaaclab_newton", "isaaclab_ov", "isaaclab_physx"]
 docstring-code-format = true
 
 [tool.pyright]
-include = ["src", "scripts"]
+include = ["duck_rl", "scripts"]
 exclude = ["**/__pycache__", "**/logs", ".git", ".venv", ".vscode"]
 typeCheckingMode = "basic"
 

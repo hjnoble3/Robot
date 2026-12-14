@@ -1,202 +1,109 @@
 <#
 .SYNOPSIS
-    Train, watch and inspect the Open Duck Mini walking policy (Isaac Lab).
-    Run  .\duck.ps1  with no arguments to see the list of commands.
+    Train, watch and measure the Open Duck Mini policies.
+
+    .\duck.ps1                    list the policies and the commands
+    .\duck.ps1 walker             create or update the walker: train what is missing, test it, write RESULTS.md
+    .\duck.ps1 walker play        watch the best walker so far
+
+    A policy is described by a file in policies\ (its goal, training stages and requirements).
 #>
 param(
-    [Parameter(Position = 0)]
-    [ValidateSet('help', 'status', 'test', 'train', 'resume', 'play', 'graphs', 'params', 'runs', 'capability', 'stand', 'terrain', 'transition', 'getup', 'plan', 'auto', 'results')]
-    [string]$Command = 'help',
-    [int]$Robots,        # override [training] num_robots for this run
-    [int]$Iterations,    # override [training] iterations for this run
-    [string]$Checkpoint, # play / capability: a specific model_*.pt file instead of the newest one
-    [string]$From,       # train: start from this model_*.pt instead of from scratch (same sensors required)
-    [string]$Name,       # train: a short name added to the run folder, e.g. stand_v1
-    [ValidateSet('walk', 'getup')]
-    [string]$Skill = 'walk', # which skill: walk (default) or getup (stand up from the floor)
-    [int[]]$Seed,        # auto: train these seeds instead of the ones in the policy file
-    [string]$Stages,     # auto: only these stage ids, e.g. s7,s6
-    [switch]$FaceBack,   # stand: after a shove, turn back to the starting heading (heading hold outside the policy)
-    [ValidateSet('light', 'full')]
-    [string]$View = 'full'   # play: full = Isaac Sim window, light = simple 3D view (experimental: closed itself in testing)
+    [Parameter(Position = 0)][string]$Policy = 'help',   # a file name in policies\ (walker, getup), or: results, status, params
+    [Parameter(Position = 1)][ValidateSet('update', 'plan', 'play', 'test', 'check', 'graphs')]
+    [string]$Action = 'update',
+    [int[]]$Seed,        # update / plan: these seeds instead of the ones in the policy file
+    [string]$Stage,      # update / plan: only train these stage ids, e.g. s7,s6
+    [string]$Run,        # play / test: a run folder name instead of the best run
+    [int]$Robots         # play: robots to show (default 4). check: robots to simulate (default 64)
 )
 $ErrorActionPreference = 'Stop'
-$uv = 'C:\isaacsim-projects\tools\uv-venv\Scripts\uv.exe'
-$task = 'OpenDuckLab-Velocity-Flat-Open-Duck-Mini'
-$logs = Join-Path $PSScriptRoot 'logs\rsl_rl\open_duck_mini_flat'
-if ($Command -eq 'getup') { $Skill = 'getup' }
-if ($Skill -eq 'getup') { $task = 'OpenDuckLab-Getup-Open-Duck-Mini'; $logs = Join-Path $PSScriptRoot 'logs\rsl_rl\open_duck_mini_getup' }
-$params = Join-Path $PSScriptRoot 'duck_params.toml'
-$python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
-$policy = if ($Skill -eq 'getup') { 'getup' } else { 'walker' }
 Set-Location $PSScriptRoot
-
+$uv = 'C:\isaacsim-projects\tools\uv-venv\Scripts\uv.exe'
+$python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+$physics = 'physics=isaacsim_physx'
+$env:OMNI_KIT_ACCEPT_EULA = 'YES'   # NVIDIA Omniverse License Agreement
+$policies = @(Get-ChildItem (Join-Path $PSScriptRoot 'policies') -Filter '*.toml' | ForEach-Object { $_.BaseName })
 
 function Show-Help {
     @"
 
-  Open Duck Mini policies
-  -----------------------
-  What each policy must do, and its training stages:  policies\walker.toml, policies\getup.toml
+  Open Duck Mini policies:  $($policies -join ', ')
+  Each one is described in policies\<name>.toml: its goal, its training stages, and what each stage must achieve.
 
-  .\duck.ps1 plan      print a policy's stages and requirements
-  .\duck.ps1 auto      train the stages in order, test each, write RESULTS.md (hours; safe to stop and restart)
-  .\duck.ps1 results   rebuild RESULTS.md from the saved test results
-                       plan / auto take  -Skill getup  for the get-up policy;  auto also takes  -Seed 123  -Stages s7,s6
+  .\duck.ps1 <policy>            create or update it: train every stage that is missing or changed, test each
+                                 result, and rewrite RESULTS.md. Hours; safe to stop (Ctrl+C) and start again.
+  .\duck.ps1 <policy> plan       print the stages and requirements, and what an update would train now
+  .\duck.ps1 <policy> play       watch the best policy so far (4 robots, real time)
+  .\duck.ps1 <policy> test       run its tests again on the best policy
+  .\duck.ps1 <policy> check      3 training iterations with 64 robots: proves everything still runs (2 minutes)
+  .\duck.ps1 <policy> graphs     reward curves in the browser (TensorBoard)
 
-  By hand:
-  .\duck.ps1 status    GPU state (power cap, memory) and the latest training run
-  .\duck.ps1 params    open duck_params.toml - every tunable value is in that one file
-  .\duck.ps1 test      5 iterations with 64 robots: checks that everything still runs
-  .\duck.ps1 train     start a new training run using duck_params.toml
-  .\duck.ps1 resume    continue the latest run from its last checkpoint
-  .\duck.ps1 play      watch the latest checkpoint walk (4 robots, real-time, in a viewer window)
-  .\duck.ps1 graphs    open TensorBoard with reward curves (http://localhost:6006)
-  .\duck.ps1 runs      list training runs and their checkpoints
-  .\duck.ps1 capability   measure a checkpoint: top speed, push and payload limits, servo load
-  .\duck.ps1 stand        measure standing: drift, feet planted, servo effort, shoves, payload (stage 1 and 2)
-  .\duck.ps1 terrain      measure difficult ground: ramps, steps, thresholds, rough blocks
-  .\duck.ps1 transition   measure starts, slow walking, turns on the spot and stops (stage 3)
-  .\duck.ps1 getup        measure getting up from the floor (stage 5; uses the get-up policy)
+  .\duck.ps1 results             rebuild RESULTS.md from the saved test reports
+  .\duck.ps1 status              graphics card state
+  .\duck.ps1 params              open duck_params.toml (servos, rewards, physics: shared by every policy)
 
-  The get-up skill is a separate policy: add  -Skill getup  to train / test / play / runs to work with it.
+  Options:  -Seed 123        update / plan: use this seed (several: -Seed 1,2)
+            -Stage s7,s6     update / plan: only train these stages
+            -Run <folder>    play / test: that run instead of the best one
+            -Robots 16       play / check: number of robots
 
-  Options for train / resume / test:
-    -Robots 512        simulate this many robots instead of the value in duck_params.toml
-    -Iterations 300    train this many iterations instead of the value in duck_params.toml
-
-  Start training from an earlier result instead of from scratch (much quicker; sensors must match):
-    .\duck.ps1 train -From logs\rsl_rl\open_duck_mini_flat\<run>\model_1999.pt -Iterations 600
-
-  Options for play:
-    -Robots 16         show this many robots (default 4; fewer = smoother)
-    -View light        simple 3D viewer (experimental; it closed itself when tested on this laptop)
-
-  Option for play / capability / stand / terrain:
-    -Checkpoint logs\rsl_rl\open_duck_mini_flat\<run>\model_1999.pt    watch that file instead of the newest
-
-  Typical loop:  edit params -> train -> graphs -> play -> adjust params -> train again
-  Stop a run with Ctrl+C; checkpoints written so far are kept and 'resume' continues from them.
-  Close the Isaac Sim window while training - it competes for the GPU.
+  To change what a policy must do, edit its file in policies\ and run  .\duck.ps1 <policy>  again:
+    a changed requirement re-scores the saved runs; a changed or added stage is trained.
+  Do not play or open Isaac Sim while training: they compete for the graphics card.
 
 "@ | Write-Host
 }
 
 function Show-GpuState {
-    $q = & nvidia-smi --query-gpu=enforced.power.limit,power.max_limit,power.draw,clocks.gr,clocks.max.gr,memory.used,memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1
+    $q = & nvidia-smi --query-gpu=enforced.power.limit,power.max_limit,power.draw,memory.used,memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1
     if (-not $q) { Write-Host 'GPU: nvidia-smi not available'; return }
     $v = $q -split ',\s*'
-    Write-Host ("GPU: power cap {0:N0} of {1:N0} W, drawing {2:N0} W, clock {3} of {4} MHz, memory {5} of {6} MiB" -f [double]$v[0], [double]$v[1], [double]$v[2], $v[3], $v[4], $v[5], $v[6])
+    Write-Host ("GPU: power cap {0:N0} of {1:N0} W, drawing {2:N0} W, memory {3} of {4} MiB" -f [double]$v[0], [double]$v[1], [double]$v[2], $v[3], $v[4])
     if ([double]$v[0] -lt 40) {   # 55 W is this laptop's normal working cap on its own charger; 30 W (dock) is the slow state
         Write-Warning 'The GPU is capped well below its normal 55 W (dock or small charger). Training works but is several times slower.'
     }
     if (Get-Process kit -ErrorAction SilentlyContinue) { Write-Warning 'Isaac Sim is open and using the GPU. Close it while training.' }
 }
 
-function Get-Runs { if (Test-Path $logs) { Get-ChildItem $logs -Directory | Sort-Object Name } }
-
-function Show-Runs {
-    $runs = Get-Runs
-    if (-not $runs) { Write-Host "No training runs yet in $logs"; return }
-    foreach ($r in $runs) {
-        $ck = Get-ChildItem $r.FullName -Filter 'model_*.pt' | Sort-Object { [int]($_.BaseName -replace 'model_', '') }
-        $last = if ($ck) { $ck[-1].Name } else { 'no checkpoint' }
-        Write-Host ("{0}   checkpoints: {1,3}   latest: {2}" -f $r.Name, @($ck).Count, $last)
-    }
+# The line  key = "value"  from the [policy] section of a policy file.
+function Get-PolicyValue([string]$key) {
+    $m = Select-String -Path (Join-Path $PSScriptRoot "policies\$Policy.toml") -Pattern "^$key\s*=\s*""(.+)""" | Select-Object -First 1
+    if (-not $m) { throw "policies\$Policy.toml has no $key." }
+    $m.Matches[0].Groups[1].Value
 }
 
-function Get-Overrides {
-    $o = @()
-    if ($Robots) { $o += '--num_envs', $Robots }
-    if ($Iterations) { $o += '--max_iterations', $Iterations }
-    $o
+switch ($Policy) {
+    'help'    { Show-Help; return }
+    'status'  { Show-GpuState; return }
+    'params'  { Start-Process notepad.exe (Join-Path $PSScriptRoot 'duck_params.toml'); return }
+    'results' { & $python scripts\results.py; return }
 }
+if ($Policy -notin $policies) { throw "No policy named '$Policy'. Policies: $($policies -join ', '). Run .\duck.ps1 for help." }
 
-# Physics backend comes from [simulation] physics in duck_params.toml.
-$physics = 'physx'
-$m = Select-String -Path $params -Pattern '^\s*physics\s*=\s*"(\w+)"' | Select-Object -First 1
-if ($m) { $physics = $m.Matches[0].Groups[1].Value }
-if ($physics -eq 'physx') {
-    $uvRun = @('run', '--extra', 'isaacsim'); $preset = 'physics=isaacsim_physx'; $viewer = 'kit'
-    $env:OMNI_KIT_ACCEPT_EULA = 'YES'   # NVIDIA Omniverse License Agreement
-} elseif ($physics -eq 'newton') {
-    $uvRun = @('run'); $preset = 'physics=newton_mjwarp'; $viewer = 'newton'
-} else { throw "duck_params.toml: physics must be ""physx"" or ""newton"", not ""$physics""." }
-
-# The checkpoint to play or measure, and the settings it was trained with. A run folder that holds its own
-# duck_params.toml (sensor-study runs do) is played with those settings, because the policy's inputs must match.
-function Resolve-Checkpoint {
-    if ($Checkpoint) { $file = Get-Item (Resolve-Path $Checkpoint).Path }
-    else {
-        $run = Get-Runs | Select-Object -Last 1
-        $file = Get-ChildItem $run.FullName -Filter 'model_*.pt' | Sort-Object { [int]($_.BaseName -replace '\D') } | Select-Object -Last 1
-        if (-not $file) { throw "No checkpoint yet in $($run.Name)." }
-    }
-    $saved = Join-Path $file.DirectoryName 'duck_params.toml'
-    if (Test-Path $saved) { $env:OPEN_DUCK_PARAMS = $saved; Write-Host "Using the settings saved with this run: $saved" }
-    $file
-}
-
-switch ($Command) {
-    'help'   { Show-Help; Write-Host "  Physics backend (duck_params.toml): $physics`n" }
-    'status' { Show-GpuState; Write-Host "Physics backend: $physics`n"; Show-Runs }
-    'runs'   { Show-Runs }
-    'params' { Start-Process notepad.exe $params }
-    'test'   {
-        Show-GpuState
-        $r = if ($Robots) { $Robots } else { 64 }; $i = if ($Iterations) { $Iterations } else { 5 }
-        & $uv @uvRun isaaclab train --rl_library rsl_rl --task $task --num_envs $r --max_iterations $i $preset
-    }
-    'train'  {
-        Show-GpuState; $o = Get-Overrides
-        if ($From) { $o += '--checkpoint', (Resolve-Path $From).Path; Write-Host "Starting from $From" }
-        if ($Name) { $o += '--run_name', $Name }
-        $before = @(Get-Runs).Name
-        & $uv @uvRun isaaclab train --rl_library rsl_rl --task $task @o $preset
-        # keep the settings with the run, so play and the tests use the ones it was trained with
-        $new = Get-Runs | Where-Object { $_.Name -notin $before } | Select-Object -Last 1
-        if ($new) { Copy-Item $(if ($env:OPEN_DUCK_PARAMS) { $env:OPEN_DUCK_PARAMS } else { $params }) (Join-Path $new.FullName 'duck_params.toml') }
-    }
-    'resume' {
-        if (-not (Get-Runs)) { throw "Nothing to resume: no runs in $logs. Use: .\duck.ps1 train" }
-        Show-GpuState; $o = Get-Overrides
-        & $uv @uvRun isaaclab train --rl_library rsl_rl --task $task --checkpoint latest @o $preset
-    }
+$extra = @(); foreach ($s in $Seed) { $extra += '--seed', $s }; if ($Stage) { $extra += '--stage', $Stage }
+switch ($Action) {
+    'update' { Show-GpuState; & $python scripts\curriculum.py $Policy update @extra }
+    'plan'   { & $python scripts\curriculum.py $Policy plan @extra }
+    'test'   { Show-GpuState; $r = @(); if ($Run) { $r = '--run', $Run }; & $python scripts\curriculum.py $Policy test @r }
     'play'   {
-        if (-not (Get-Runs)) { throw "Nothing to play: no runs in $logs. Use: .\duck.ps1 train" }
-        $ck = Resolve-Checkpoint
+        $r = @(); if ($Run) { $r = '--run', $Run }
+        $best = @(& $python scripts\curriculum.py $Policy best @r)
+        if ($LASTEXITCODE -ne 0) { return }
+        $env:OPEN_DUCK_PARAMS = $best[1]   # the settings this run was trained with: the policy's inputs must match
+        Write-Host "Playing $($best[0])"
         $n = if ($Robots) { $Robots } else { 4 }
-        $viz = if ($View -eq 'light') { 'newton' } else { $viewer }
-        & $uv @uvRun isaaclab play --rl_library rsl_rl --task $task --checkpoint $ck.FullName --num_envs $n --viz $viz --real-time $preset
+        & $uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task (Get-PolicyValue 'task') --checkpoint $best[0] --num_envs $n --viz kit --real-time $physics
     }
-    'capability' {
-        if (-not (Get-Runs)) { throw "Nothing to measure: no runs in $logs. Use: .\duck.ps1 train" }
-        if ($physics -ne 'physx') { throw 'The capability test currently supports physics = "physx" only.' }
-        $ck = Resolve-Checkpoint
-        $report = Join-Path $ck.DirectoryName 'capability.json'
-        & $uv @uvRun python scripts\capability_test.py --task $task --checkpoint $ck.FullName --num_envs 1024 --out $report $preset 2>&1 |
-            Where-Object { "$_" -match '\[capability\]|Traceback|Error' }
-    }
-    { $_ -in 'stand', 'terrain', 'transition', 'getup' } {
-        if (-not (Get-Runs)) { throw "Nothing to measure: no runs in $logs. Use: .\duck.ps1 train" }
-        if ($physics -ne 'physx') { throw 'This test currently supports physics = "physx" only.' }
-        $ck = Resolve-Checkpoint
-        $extra = @(); $reportName = $Command
-        if ($FaceBack -and $Command -eq 'stand') { $extra = @('--face-back'); $reportName = 'stand_face_back' }
-        $report = Join-Path $ck.DirectoryName "$reportName.json"
-        & $uv @uvRun python "scripts\${Command}_test.py" --task $task --checkpoint $ck.FullName --out $report @extra $preset 2>&1 |
-            Where-Object { "$_" -match "\[$Command\]|Traceback|Error" }
-    }
-    'plan'    { & $python scripts\curriculum.py $policy --plan }
-    'results' { & $python scripts\results.py }
-    'auto'    {
+    'check'  {
         Show-GpuState
-        $a = @(); foreach ($s in $Seed) { $a += '--seed', $s }; if ($Stages) { $a += '--stages', $Stages }
-        & $python scripts\curriculum.py $policy @a
+        $n = if ($Robots) { $Robots } else { 64 }
+        & $uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task (Get-PolicyValue 'task') --run_name check --num_envs $n --max_iterations 3 $physics
+        # a check run is not a result: remove its folder
+        Get-ChildItem (Join-Path $PSScriptRoot "logs\rsl_rl\$(Get-PolicyValue 'log_folder')") -Directory -Filter '*_check' | Remove-Item -Recurse -Force
     }
     'graphs' {
-        if (-not (Get-Runs)) { throw "No runs to graph yet in $logs." }
         Start-Process 'http://localhost:6006'
-        & $uv run tensorboard --logdir $logs --port 6006
+        & $uv run tensorboard --logdir (Join-Path $PSScriptRoot "logs\rsl_rl\$(Get-PolicyValue 'log_folder')") --port 6006
     }
 }

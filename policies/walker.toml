@@ -1,8 +1,8 @@
 # The walker policy: what it is for, how it is trained stage by stage, and what each stage must achieve.
 #
-#   .\duck.ps1 plan              print this as a plan
-#   .\duck.ps1 auto              train the stages in order, test each one, write RESULTS.md
-#   .\duck.ps1 results           rebuild RESULTS.md from the saved test results
+#   .\duck.ps1 walker            create or update it: train what is missing or changed, test, write RESULTS.md
+#   .\duck.ps1 walker plan       print this as a plan, and what an update would train
+#   .\duck.ps1 walker play       watch the best walker so far
 #
 # Shared settings (servos, rewards, physics) are in duck_params.toml. A stage only lists what it changes.
 
@@ -26,13 +26,9 @@ columns = ["stand_shove08_settled", "transition_stayed_up", "transition_tracking
 [test_args]
 capability = ["--num_envs", "1024", "--walk-speed", "0.3", "--forward", "0.2,0.4,0.6,0.8,0.9,1.0,1.1,1.2,1.4"]
 
-# Every chain starts from this policy. It was trained by hand with  .\duck.ps1 train -Name stand_v1
-# (walking from scratch, then standing rewards added) and is the stage-1 result.
-[start]
-run = "2026-12-12_12-41-40_stand_v1"
-
 # ---------------------------------------------------------------------------------------------------------
-# Stages, in training order. Each one fine-tunes the policy accepted before it.
+# Stages, in training order. The first is trained from scratch; each later one fine-tunes the policy accepted
+# before it. To make the walker do more, add a stage at the end or change a stage, then run  .\duck.ps1 walker.
 #   settings        changes to duck_params.toml, kept by every later stage
 #   retry_settings  added on the second try, if the first misses
 #   pass            the requirement: every line must hold. Names are explained in RESULTS.md.
@@ -43,7 +39,8 @@ run = "2026-12-12_12-41-40_stand_v1"
 id = "s1"
 title = "Standing still"
 goal = "Told zero speed: both feet stay down, no drifting or turning, little servo effort."
-iterations = 0                # not trained here: this is the start policy
+iterations = 4000             # from scratch, with duck_params.toml as it is. The existing stage-1 walker (stand_v1)
+                              # was trained by hand and is shared by every seed, so this only runs if it is missing.
 
 [stages.pass]
 stand_stayed_up = ">= 0.99"       # share of robots still up after 12 s

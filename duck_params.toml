@@ -1,5 +1,5 @@
 # Open Duck Mini walking task - all the knobs in one place.
-# Edit a value, save, then run  .\duck.ps1 train  (or play). No other file needs to change.
+# These are the shared settings every policy starts from. A stage in policies\*.toml lists only what it changes.
 # Keep the same [servo], [gait], [control] and [network] values between training and playing a checkpoint.
 
 

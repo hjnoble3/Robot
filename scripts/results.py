@@ -6,7 +6,6 @@ Nothing is typed by hand: the requirements come from ``policies/*.toml`` and the
 each test wrote. Changing a pass mark and running this again re-scores every saved run.
 """
 
-from datetime import datetime
 
 from policy_file import (
     METRICS,
@@ -35,6 +34,12 @@ def best_for_stage(stage_id: str, marks: dict, attempts: list[dict]) -> tuple[di
     if not tested:
         return None, False
     return min(tested, key=lambda a: (misses(marks, a["metrics"]), -len(a["met"]), [-ord(c) for c in a["run"]])), False
+
+
+def best_attempt(policy: dict, attempts: list[dict]) -> dict | None:
+    """The run that meets the most stages; ties go to more individual requirements held, then to the newest."""
+    every_mark = {n: m for s in policy["stages"] for n, m in stage_marks(policy, s["id"]).items()}
+    return max(attempts, key=lambda a: (len(a["met"]), -misses(every_mark, a["metrics"]), a["run"]), default=None)
 
 
 def policy_section(policy: dict) -> list[str]:
@@ -69,8 +74,7 @@ def policy_section(policy: dict) -> list[str]:
     out.append("")
 
     if attempts:
-        every_mark = {n: m for s in policy["stages"] for n, m in stage_marks(policy, s["id"]).items()}
-        best = max(attempts, key=lambda a: (len(a["met"]), -misses(every_mark, a["metrics"]), a["run"]))
+        best = best_attempt(policy, attempts)
         checkpoint = latest_checkpoint(best["dir"])
         out += [
             "### Best policy so far",
@@ -116,7 +120,7 @@ def write() -> None:
     lines = [
         "# Results",
         "",
-        f"Written by `scripts/results.py` on {datetime.now():%Y-%m-%d %H:%M}. Do not edit: run `.\\duck.ps1 results` to rebuild it.",
+        "Written by `scripts/results.py`. Do not edit: run `.\\duck.ps1 results` to rebuild it.",
         "",
         "Every figure is from simulation, on the stock Open Duck Mini. Real servos have gear slop, voltage sag and",
         "heat, so real limits are lower. A policy is tested on 100 to 1,000 robots at once; a share such as 96% is the",

@@ -9,7 +9,7 @@ Runs one checkpoint through three scripted trials in simulation and writes a JSO
 
 Servo margin (peak torque and peak joint speed against the servo limits) is recorded in every trial.
 
-Usage (from the project folder; ``duck.ps1 capability`` wraps this)::
+Usage (from the project folder; ``duck.ps1 <policy> test`` runs it)::
 
     uv run --extra isaacsim python scripts/capability_test.py --task <task> --checkpoint <model.pt> \
         --num_envs 1024 --out report.json physics=isaacsim_physx
@@ -66,9 +66,10 @@ def main() -> int:
         create_rsl_rl_runner,
         handle_deprecated_rsl_rl_cfg,
     )
+
     from isaaclab_tasks.utils import resolve_task_config
 
-    import open_duck_lab.tasks  # noqa: F401  (registers the duck task)
+    import duck_rl  # noqa: F401  (registers the duck task)
 
     if own_args.forward:
         FORWARD[:] = [float(x) for x in own_args.forward.split(",")]
@@ -128,8 +129,8 @@ def main() -> int:
 
 def run_trials(env, policy) -> dict:
     """Run the speed, push and payload trials and return the raw results."""
-    from open_duck_lab.assets.open_duck_mini import BASE_BODY, KNEE_SPEED_LIMIT, KNEE_TORQUE_LIMIT, LEG_JOINTS
-    from open_duck_lab.params import P
+    from duck_rl.params import P
+    from duck_rl.robot import BASE_BODY, KNEE_SPEED_LIMIT, KNEE_TORQUE_LIMIT, LEG_JOINTS
 
     base = env.unwrapped
     device = base.device

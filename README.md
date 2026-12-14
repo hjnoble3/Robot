@@ -60,33 +60,46 @@ Every stage trains with varied grip, weight and shoves, so the result has a chan
 
 ## How the project is laid out
 
-| Where | What |
-|---|---|
-| `policies/walker.toml`, `policies/getup.toml` | **What each policy must do.** Its goal, what it senses, its training stages in order, the settings each stage changes, and the requirement (pass marks) each stage must meet. |
-| `duck_params.toml` | Shared settings: servos, rewards, physics, sensors. A stage only lists what it changes from these. |
-| `scripts/curriculum.py` | **Trains a policy** through the stages in its file, tests each result, retries a miss once, and records the outcome. |
-| `scripts/*_test.py` | The tests. Each measures one thing and writes a `.json` report into the run folder. |
-| `scripts/results.py` | Builds [RESULTS.md](RESULTS.md) from the policy files and those reports. |
-| [RESULTS.md](RESULTS.md) | **Made automatically.** The state of every stage against its requirement, the best policy so far, and every attempt. |
-| `duck.ps1` | The one command for all of the above. |
-| `src/open_duck_lab/` | The robot model and the task definitions (observations, rewards, when an attempt ends). |
-| `README.md` | This file: the project, the learning guide and the parts guide, written by hand. |
+The repository is organised around reinforcement learning, in three questions:
+
+| Question | Where | What is there |
+|---|---|---|
+| **What should the policy be able to do?** | `policies/walker.toml`, `policies/getup.toml` | One file per policy: its goal, its training stages in order, the settings each stage changes, and the requirement (pass marks) each stage must meet. |
+| **What is the learning problem?** | `duck_rl/` | `walker_task.py` and `getup_task.py`: what the policy senses, what it outputs, what it is rewarded for, when an attempt ends. `rewards.py` and `observations.py`: the formulas written for this project. `ppo.py`: the learning algorithm's settings. `robot.py` and `model/`: the robot itself, rarely touched. |
+| | `duck_params.toml` | The numbers those files read: reward weights, servo limits, command ranges, shoves. A stage only lists what it changes from these. |
+| **How is it trained and measured?** | `scripts/curriculum.py` | Trains a policy through its stages, tests each result, retries a miss once, and records the outcome. |
+| | `scripts/*_test.py` | The tests. Each measures one thing and writes a `.json` report into the run folder. |
+| | `scripts/results.py` | Builds [RESULTS.md](RESULTS.md) from the policy files and those reports. |
+| **What happened?** | [RESULTS.md](RESULTS.md) | Made automatically: every stage against its requirement, the best policy so far, every attempt. |
+
+Everything is run through one command, `duck.ps1`, with the policy's name first:
 
 ```
-.\duck.ps1 plan                 print the walker's stages and requirements
-.\duck.ps1 auto                 train them in order, unattended (hours; safe to stop and start again)
-.\duck.ps1 auto -Skill getup    the same for the get-up policy
-.\duck.ps1 results              rebuild RESULTS.md
+.\duck.ps1                    list the policies and the commands
+.\duck.ps1 walker             create or update the walker: train what is missing or changed, test, write RESULTS.md
+.\duck.ps1 walker plan        print its stages and requirements, and what an update would train now
+.\duck.ps1 walker play        watch the best walker so far
+.\duck.ps1 getup              the same for the get-up policy
+.\duck.ps1 results            rebuild RESULTS.md
 ```
 
-To change a requirement, edit the `[stages.pass]` lines in the policy file and run `.\duck.ps1 results`: every
-saved run is scored again. To change how a stage is trained, edit its `[stages.settings]` and run
-`.\duck.ps1 auto -Stages <id>` with a new seed.
+**Changing what a policy must do.** Edit its file in `policies/` and run `.\duck.ps1 <policy>` again:
 
-How a chain of stages works: it starts from the policy named under `[start]` and fine-tunes one stage at a time.
-A stage is accepted when its own requirement holds and the requirements accepted before it still hold. A miss is
-trained once more with the stage's `retry_settings`. If that misses too, the chain carries on from the last
-accepted policy. Each seed in the policy file gets its own chain, to show how much of a result is luck.
+- *A higher or lower requirement* (the `[stages.pass]` lines): the saved runs are scored again. Training starts
+  only if a stage no longer has a run that meets it.
+- *A stage trained differently* (its `[stages.settings]` or iterations): that stage is trained again, and so is
+  everything built on it.
+- *A new skill*: add a `[[stages]]` block at the end. It is trained on top of the last accepted policy, and must
+  keep every requirement accepted before it.
+- *Nothing changed*: nothing is trained.
+
+A stage that has missed twice is left alone until its settings change or a new seed is added (`-Seed 123`).
+
+**How a chain of stages works.** The first stage is trained from scratch and every later one fine-tunes the
+policy accepted before it. A stage is accepted when its own requirement holds and the requirements accepted
+before it still hold. A miss is trained once more with the stage's `retry_settings`. If that misses too, the
+chain carries on from the last accepted policy. Each seed in the policy file gets its own chain, to show how
+much of a result is luck.
 
 ## What the training runs have shown
 
@@ -107,7 +120,7 @@ Extra measurements on the seed-42 stage-4 policy (one run, not part of the stage
   slightly worse: top speed 0.53 against 0.57 m/s, and 90% against 100% settling after a standing shove.
 - **Payload at 0.5 m/s:** every load up to 4 kg (8.8 lb) stayed up. That is twice the robot's weight; simulated
   servos do not heat or sag, so do not read it as a real limit.
-- **Facing the same way after a shove** (`.\duck.ps1 stand -FaceBack`, a heading hold outside the policy): ends
+- **Facing the same way after a shove** (a heading hold outside the policy; `scripts/stand_test.py --face-back`): ends
   within 2 degrees of where it started for shoves up to 1 m/s.
 - **Slippery floor** (grip 0.2 to 1.0): stays up at every level. This check has given erratic distances before.
 
@@ -116,7 +129,7 @@ Extra measurements on the seed-42 stage-4 policy (one run, not part of the stage
 `logs/rsl_rl/open_duck_mini_flat/2026-12-12_12-04-31_stock_baseline`: the stock robot trained for speeds up to
 0.9 m/s with a 0.45 s step cycle. One run; tests use 1,000 or more robots.
 
-| Test (`duck.ps1 ...`) | Result |
+| Test | Result |
 |---|---|
 | `capability`: top speed | 0.96 m/s forward (2.1 mph), 0.29 m/s sideways, 0.19 m/s backward, turning 1.6 rad/s |
 | `capability`: servo load at speed | Knee at its torque limit 36% of the time, hip at its speed limit 30% |
@@ -158,7 +171,7 @@ for a body resting on contacts, instead of comparing the heading at the start an
 **Facing the same way after a shove (heading hold).** The policy has no sense of direction, so after recovery steps
 it stays facing wherever it ended up. A small controller outside the policy fixes that: when the robot faces more
 than 3° away from its starting direction it is given a turn command until it is within 1° again. No retraining.
-Run it with `.\duck.ps1 stand -FaceBack`.
+It is the `--face-back` option of `scripts/stand_test.py`.
 
 | Shove | Furthest it turned | Ends off by, no hold | Ends off by, with hold |
 |---|---|---|---|
@@ -364,7 +377,7 @@ Question: with the stronger knee (5.0 N·m, 8.0 rad/s), do longer legs, wider hi
 robot faster or sturdier?
 
 `leg_study.ps1` and `overnight_study.ps1` fine-tuned `speed_quick_steps` for 600 iterations per variant, commanding
-forward speeds up to 0.9 m/s (2.0 mph), then tested up to 1.4 m/s. Robot variants come from `make_robot.ps1`.
+forward speeds up to 0.9 m/s (2.0 mph), then tested up to 1.4 m/s. Robot variants came from a script that has since been removed.
 One run each, 1,024 robots per test. "Top forward" is the fastest speed at which 90% or more stay up.
 
 | Variant | Change | Weight | Top forward | Sideways | Turning | Shove |
@@ -529,48 +542,51 @@ Inside `open_duck_lab\`:
 | `policies\walker.toml`, `policies\getup.toml` | **What each policy must do**: goal, training stages, the settings each stage changes, and its pass marks. |
 | `duck_params.toml` | The shared settings: every tunable number, each with a comment. |
 | `RESULTS.md` | Made automatically: every stage against its pass marks, and every attempt. |
-| `duck.ps1` | The command you run: train, play, measure. See section 4. |
-| `scripts\curriculum.py` | Trains a policy's stages one after another without supervision and tests each (`.\duck.ps1 auto`). |
-| `scripts\results.py` | Builds `RESULTS.md` from the policy files and the saved tests (`.\duck.ps1 results`). |
+| `duck.ps1` | The command you run. See section 4. |
+| `duck_rl\walker_task.py` | **The walking task**: what the policy senses, its actions, its rewards, the commands it is given, when an attempt ends. The file to read to see an RL problem written down. |
+| `duck_rl\getup_task.py` | The get-up task, built on the walking one. |
+| `duck_rl\rewards.py` | Reward formulas written for this project (step clock, foot lift, standing, get-up). |
+| `duck_rl\observations.py` | Sensor formulas written for this project (foot switch, foot load cell). |
+| `duck_rl\ppo.py` | Settings of the learning algorithm. |
+| `duck_rl\params.py` | Reads `duck_params.toml` so the files above can use the values. |
+| `duck_rl\robot.py`, `duck_rl\model\` | The robot: joints, standing pose, servo strength, and the 3D model. |
+| `scripts\curriculum.py` | Trains a policy's stages one after another without supervision and tests each. |
+| `scripts\results.py` | Builds `RESULTS.md` from the policy files and the saved tests. |
 | `scripts\policy_file.py` | Reads the policy files and scores test reports against the pass marks. |
 | `scripts\capability_test.py` | The measuring stick: top speed, shove limit, payload, servo load. |
 | `scripts\stand_test.py` | Standing still and recovering from shoves. |
 | `scripts\transition_test.py` | Starts, stops and turns. |
 | `scripts\terrain_test.py` | Bumps, steps, ramps and slippery floors. |
 | `scripts\getup_test.py` | Getting up from random positions. |
-| `src\open_duck_lab\assets\open_duck_mini.py` | The robot description: joints, standing pose, servo strength. |
-| `src\...\velocity\config\open_duck_mini\env_cfg.py` | The task: what the robot senses, is rewarded for, and when an episode ends. |
-| `src\...\velocity\mdp\rewards.py` | Our own reward formulas (gait clock, foot lift, standing, get-up). |
-| `src\...\open_duck_mini\getup_env_cfg.py` | The get-up task. |
-| `src\...\velocity\mdp\observations.py` | Our own sensor formulas (foot switch, foot load cell). |
-| `src\...\agents\rsl_rl_ppo_cfg.py` | Settings of the learning algorithm. |
-| `src\open_duck_lab\params.py` | Reads `duck_params.toml` so the files above can use the values. |
-| `logs\rsl_rl\open_duck_mini_flat\` | One folder per training run: checkpoints, the settings used, the capability report. |
-| `logs\console\` | Text output of the staged training runs and the settings file each used. |
-| `logs\curriculum.log` | Progress of the staged training. |
+| `logs\rsl_rl\open_duck_mini_flat\` | One folder per walker training run: checkpoints, the settings used, the test reports. |
+| `logs\rsl_rl\open_duck_mini_getup\` | The same for the get-up policy. |
+| `logs\console\` | Text output of the training runs and the settings file each used. |
+| `logs\curriculum.log` | Progress of an update. |
+
+Why `duck_rl` is a folder of its own and not part of `scripts`: Isaac Lab loads a task by name from an
+installed Python package, so the task files have to live in one. `scripts` holds programs you start;
+`duck_rl` holds definitions those programs (and Isaac Lab's own train and play commands) look up.
 
 ### 4. The commands
 
-Open PowerShell, then `cd C:\isaacsim-projects\open_duck_lab`.
+Open PowerShell, then `cd C:\isaacsim-projects\open_duck_lab`. The policy's name comes first.
 
 | Command | What it does |
 |---|---|
-| `.\duck.ps1` | Lists the commands. |
-| `.\duck.ps1 status` | Graphics card state and the list of runs. |
+| `.\duck.ps1` | Lists the policies and the commands. |
+| `.\duck.ps1 walker` | Creates or updates the walker: trains every stage that is missing or changed, tests each result, rewrites `RESULTS.md`. Hours; safe to stop and start again. |
+| `.\duck.ps1 walker plan` | Prints the stages and pass marks, and what an update would train now. Trains nothing. |
+| `.\duck.ps1 walker play` | Watch the best walker so far: 4 robots at real-time speed. |
+| `.\duck.ps1 walker test` | Runs the tests again on the best walker. |
+| `.\duck.ps1 walker check` | 3 iterations with 64 robots, to check nothing is broken. About 2 minutes. |
+| `.\duck.ps1 walker graphs` | Reward curves in the browser (TensorBoard). |
+| `.\duck.ps1 getup ...` | The same commands for the get-up policy. |
+| `.\duck.ps1 results` | Rebuilds `RESULTS.md`. |
+| `.\duck.ps1 status` | Graphics card state. |
 | `.\duck.ps1 params` | Opens `duck_params.toml` in Notepad. |
-| `.\duck.ps1 test` | A 5-iteration run to check nothing is broken. About 2 minutes. |
-| `.\duck.ps1 train` | A full training run from scratch using `duck_params.toml`. |
-| `.\duck.ps1 train -From <model.pt> -Iterations 600` | Fine-tune: continue from an existing policy. Much quicker. |
-| `.\duck.ps1 play` | Watch the newest policy: 4 robots at real-time speed. |
-| `.\duck.ps1 play -Checkpoint <model.pt>` | Watch a specific one. |
-| `.\duck.ps1 capability` | Measure the newest policy and write `capability.json` in its run folder. |
-| `.\duck.ps1 graphs` | Reward curves in the browser (TensorBoard). |
-| `.\duck.ps1 plan` | Print a policy's stages and pass marks (from `policies\`). |
-| `.\duck.ps1 auto` | Train those stages in order, unattended, testing each one. |
-| `.\duck.ps1 results` | Rebuild `RESULTS.md`. |
-| `.\duck.ps1 runs` | List runs and checkpoints. |
 
-Useful options: `-Robots 512`, `-Iterations 300` for training; `-Robots 16` for play.
+Options: `-Seed 123` and `-Stage s7,s6` for an update or a plan; `-Run <folder>` to play or test a particular
+run; `-Robots 16` for play.
 
 **Rules of thumb**
 
@@ -725,7 +741,7 @@ it can only react after a foot hits something.
 
 ### 12. How the learning works (PPO, step by step)
 
-The algorithm is PPO (Proximal Policy Optimization). The settings are in `agents\rsl_rl_ppo_cfg.py` and the
+The algorithm is PPO (Proximal Policy Optimization). The settings are in `duck_rl\ppo.py` and the
 `[training]` section of `duck_params.toml`. One iteration does this:
 
 1. **Collect.** Every robot acts for 24 control steps (about half a second). With 4,096 robots that is 98,304
@@ -775,7 +791,7 @@ taught us.
 | Privileged critic | The critic sees exact values the robot cannot measure. Also called asymmetric actor-critic | `privileged_critic = true` | Steadier training at no cost on the robot, because the critic is discarded. |
 | Observation noise | Add noise to simulated sensors | Sensor terms in the task files | Prepares for real, imperfect sensors. |
 | Curriculum | Practise easy versions first, harder ones later | The stage order; terrain difficulty levels in stage 6 | Skills trained in order are kept more reliably than all at once. |
-| Fine-tuning | Start from a saved policy | `.\duck.ps1 train -From ...` | About 25 minutes a stage instead of over an hour. A fine-tuned policy keeps old habits. |
+| Fine-tuning | Start from a saved policy | Every stage after the first, in `policies\*.toml` | About 25 minutes a stage instead of over an hour. A fine-tuned policy keeps old habits. |
 | Pass marks and regression tests | Every stage has a test, and a new policy must still pass the old tests | `policies\*.toml`, `scripts\curriculum.py`, the `scripts\*_test.py` files | Several stages improved their own skill while breaking an earlier one. Without the old tests this would have gone unnoticed. |
 | Repeat seeds | Train the same thing again with a different random seed | Chains `r1` (seed 42) and `r2` (seed 7) | One seed missed stage 3 twice; the other passed first try. A single run does not tell you whether a change helped. |
 | Diagnostics before retraining | Measure why a test failed before changing anything | `getup_test.py` reports tall, level, feet down and still separately | Get-up scored 0% standing. The breakdown showed 100% tall and still but 0% level, which pointed straight at the reward. |
@@ -1016,9 +1032,9 @@ Requires Isaac Lab 3.0 checked out next to this folder (`..\IsaacLab`), `uv`, an
 
 ```powershell
 cd C:\isaacsim-projects\open_duck_lab
-.\duck.ps1 test      # 5 iterations, checks everything runs
-.\duck.ps1 train     # full training run
-.\duck.ps1 play      # watch the newest policy
+.\duck.ps1 walker check    # 3 iterations, checks everything runs
+.\duck.ps1 walker          # create or update the walker
+.\duck.ps1 walker play     # watch the best one
 ```
 
 Training logs and checkpoints are written to `logs\` and are not stored in git.
@@ -1026,4 +1042,4 @@ Training logs and checkpoints are written to `logs\` and are not stored in git.
 ## Credits
 
 Robot model: Open Duck Mini v2 by Antoine Pirrone (Apache-2.0). Servo parameters from Open Duck Playground.
-Project layout generated from the Isaac Lab external-project template.
+Started from the Isaac Lab external-project template; the layout has since been flattened.
