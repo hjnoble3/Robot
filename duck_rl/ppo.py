@@ -1,6 +1,6 @@
 """PPO settings for the Open Duck Mini walking task (based on Isaac Lab's G1 flat-terrain settings).
 
-Tunable values live in ``duck_params.toml`` at the project root.
+Every number comes from the policy file: ``[training]``, ``[network]`` and ``[ppo]`` in ``duck.toml``.
 """
 
 from isaaclab.utils import configclass
@@ -13,7 +13,7 @@ from .params import P
 @configclass
 class PPORunnerCfg(RslRlOnPolicyRunnerCfg):
     num_steps_per_env = P.training.steps_per_iteration
-    max_iterations = P.training.iterations
+    max_iterations = 1  # each stage in the policy file sets its own length on the command line
     save_interval = P.training.save_every
     experiment_name = "open_duck_mini_flat"
     obs_groups = {"actor": ["policy"], "critic": ["critic" if P.sensors.privileged_critic else "policy"]}
@@ -21,7 +21,7 @@ class PPORunnerCfg(RslRlOnPolicyRunnerCfg):
         hidden_dims=list(P.network.hidden_layers),
         activation="elu",
         obs_normalization=False,
-        distribution_cfg=RslRlMLPModelCfg.GaussianDistributionCfg(init_std=1.0),
+        distribution_cfg=RslRlMLPModelCfg.GaussianDistributionCfg(init_std=P.ppo.start_noise),
     )
     critic = RslRlMLPModelCfg(
         hidden_dims=list(P.network.hidden_layers),
@@ -29,18 +29,18 @@ class PPORunnerCfg(RslRlOnPolicyRunnerCfg):
         obs_normalization=False,
     )
     algorithm = RslRlPpoAlgorithmCfg(
-        value_loss_coef=1.0,
+        value_loss_coef=P.ppo.value_loss,
         use_clipped_value_loss=True,
-        clip_param=0.2,
+        clip_param=P.ppo.clip,
         entropy_coef=P.training.entropy,
-        num_learning_epochs=5,
-        num_mini_batches=4,
+        num_learning_epochs=P.ppo.epochs,
+        num_mini_batches=P.ppo.mini_batches,
         learning_rate=P.training.learning_rate,
         schedule="adaptive",
-        gamma=0.99,
-        lam=0.95,
-        desired_kl=0.01,
-        max_grad_norm=1.0,
+        gamma=P.ppo.discount,
+        lam=P.ppo.lam,
+        desired_kl=P.ppo.target_change,
+        max_grad_norm=P.ppo.max_grad_norm,
     )
 
 

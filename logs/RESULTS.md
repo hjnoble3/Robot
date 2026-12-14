@@ -13,7 +13,7 @@ share of those robots.
 - Senses: Tilt and rotation rate (IMU), joint angles and speeds, its last action, the speed command, the step clock, foot switches.
 - Outputs: A target angle for each of the 10 leg servos, 50 times a second.
 - Each practice attempt: Starts standing and is given a random command. Ends after 20 s, or early when it falls.
-- Requirements and training stages: `policies/walker.toml`
+- Requirements and training stages: the `[walker]` part of `duck.toml`
 
 ### Stages
 
@@ -118,7 +118,7 @@ the run was tested before that measurement existed.
 - Senses: Tilt and rotation rate (IMU), joint angles and speeds, its last action. No speed command and no step clock.
 - Outputs: A target angle for each of the 10 leg servos, 50 times a second.
 - Each practice attempt: Dropped in a random orientation with random joint angles. Lasts 8 s; falling does not end it.
-- Requirements and training stages: `policies/getup.toml`
+- Requirements and training stages: the `[getup]` part of `duck.toml`
 
 ### Stages
 

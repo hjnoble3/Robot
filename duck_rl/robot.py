@@ -30,7 +30,7 @@ FOOT_BODIES = "foot_assembly.*"
 
 BASE_BODY = "trunk_assembly"
 
-# Feetech STS3215 servo; values come from the [servo] section of duck_params.toml.
+# Feetech STS3215 servo; values come from the [servo] section of the policy file.
 _STS3215 = dict(
     stiffness=P.servo.stiffness,  # [N*m/rad]
     damping=P.servo.damping,  # [N*m*s/rad]
@@ -40,7 +40,7 @@ _STS3215 = dict(
     velocity_limit_sim=P.servo.speed_limit,  # [rad/s]
 )
 
-# Knee servo: same as the others unless duck_params.toml has a [servo_knee] section; values given there
+# Knee servo: same as the others unless the policy file has a [servo_knee] section; values given there
 # replace the [servo] ones for the two knee joints only.
 _SERVO_KEYS = {
     "stiffness": "stiffness",
@@ -57,7 +57,7 @@ KNEE_TORQUE_LIMIT = _KNEE_SERVO["effort_limit_sim"]  # [N*m]
 KNEE_SPEED_LIMIT = _KNEE_SERVO["velocity_limit_sim"]  # [rad/s]
 
 # Robot model: the stock duck, in the model folder next to this file.
-_MODEL_DIR = Path(__file__).resolve().parent / "model"
+_MODEL_DIR = Path(__file__).resolve().parents[1] / "model"  # the robot's 3D model, in the project root
 _INFO_FILE = _MODEL_DIR / "model_info.json"
 SPAWN_HEIGHT = json.loads(_INFO_FILE.read_text())["spawn_height"] if _INFO_FILE.exists() else 0.16  # [m]
 

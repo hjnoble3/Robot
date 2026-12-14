@@ -1,5 +1,4 @@
 .venv/
-.pytest_cache/
 .ruff_cache/
 **/__pycache__/
 **/*.egg-info/
@@ -7,26 +6,6 @@
 build/
 dist/
 
-logs/
-outputs/
-videos/
-wandb/
-
-.vscode/settings.json
-.vscode/launch.json
-pyrightconfig.json
-
-# run output
-*.log
-*.done
-variants/
-ucode.elf
-
-# generated robot variants (rebuild with make_robot.ps1)
-
-# unattended queue working files
-queue.log
-queue_state.json
-queue.done
-follow_on.done
-
+# training output: everything in logs stays on this computer, except the results summary
+logs/*
+!logs/RESULTS.md

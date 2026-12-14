@@ -10,9 +10,9 @@ measured with a capability test, the design is changed, and the two are compared
   output, what each policy is for, how the learning algorithm works, and the reinforcement learning techniques used.
 - **Choosing parts?** See the [Parts guide](#parts-guide-what-a-small-walking-robot-is-made-of): kinds of servos, batteries, computers and sensors, and what
   the datasheet numbers mean.
-- **What each policy must do** is in `policies/`: its goal, training stages and pass marks.
-- **Results** are in [RESULTS.md](RESULTS.md), built automatically from the saved tests.
-- **Every tunable number** is in [duck_params.toml](duck_params.toml).
+- **Everything you edit** is in one file, [duck.toml](duck.toml): the shared settings (rewards, servos, learning
+  algorithm), then each policy's goal, how it is tested, its training stages and their pass marks.
+- **Results** are in [RESULTS.md](logs/RESULTS.md), built automatically from the saved tests.
 - **Every command** goes through `.\duck.ps1` (run it with no arguments for the list).
 
 ## Contents
@@ -54,7 +54,7 @@ below, and each has a test with a pass mark before the next one starts.
 | 7 | Fast walking | 0.97 to 0.99 m/s (2.2 mph) against a mark of 1.0 |
 | Later | Head aiming, crouch and sit, following and navigation | Planned (see Skills plan) |
 
-One policy holds stages 1 to 4 together. Requirements are in `policies/`, numbers in [RESULTS.md](RESULTS.md).
+One policy holds stages 1 to 4 together. Requirements are in `duck.toml`, numbers in [RESULTS.md](logs/RESULTS.md).
 
 Every stage trains with varied grip, weight and shoves, so the result has a chance of transferring to a real robot.
 
@@ -64,26 +64,25 @@ The repository is organised around reinforcement learning, in three questions:
 
 | Question | Where | What is there |
 |---|---|---|
-| **What should the policy be able to do?** | `policies/walker.toml`, `policies/getup.toml` | One file per policy: its goal, its training stages in order, the settings each stage changes, and the requirement (pass marks) each stage must meet. |
+| **What should the policies be able to do?** | `duck.toml` | One file for everything, and the only place you edit. Top to bottom: **shared settings** (every number: reward weights, servo limits, command ranges, shoves, the learning algorithm); then for each policy (`[walker]`, `[getup]`) its goal, its **tests** (how each skill is measured) and its **stages** in training order, each listing the settings it changes and the requirement (pass marks) it must meet. |
 | **What is the learning problem?** | `duck_rl/` | `walker_task.py` and `getup_task.py`: what the policy senses, what it outputs, what it is rewarded for, when an attempt ends. `rewards.py` and `observations.py`: the formulas written for this project. `ppo.py`: the learning algorithm's settings. `robot.py` and `model/`: the robot itself, rarely touched. |
-| | `duck_params.toml` | The numbers those files read: reward weights, servo limits, command ranges, shoves. A stage only lists what it changes from these. |
 | **How is it trained and measured?** | `duck_rl/train.py` | Trains a policy through its stages, tests each result, retries a miss once, and records the outcome. |
 | | `duck_rl/tests/` | The tests. Each measures one thing and writes a `.json` report into the run folder. |
-| | `duck_rl/results.py` | Builds [RESULTS.md](RESULTS.md) from the policy files and those reports. |
-| **What happened?** | [RESULTS.md](RESULTS.md) | Made automatically: every stage against its requirement, the best policy so far, every attempt. |
+| | `duck_rl/results.py` | Builds [RESULTS.md](logs/RESULTS.md) from `duck.toml` and those reports. |
+| **What happened?** | [RESULTS.md](logs/RESULTS.md) | Made automatically: every stage against its requirement, the best policy so far, every attempt. |
 
 Everything is run through one command, `duck.ps1`, with the policy's name first:
 
 ```
 .\duck.ps1                    list the policies and the commands
-.\duck.ps1 walker             create or update the walker: train what is missing or changed, test, write RESULTS.md
+.\duck.ps1 walker             create or update the walker: train what is missing or changed, test, write logs\RESULTS.md
 .\duck.ps1 walker plan        print its stages and requirements, and what an update would train now
 .\duck.ps1 walker play        watch the best walker so far
 .\duck.ps1 getup              the same for the get-up policy
-.\duck.ps1 results            rebuild RESULTS.md
+.\duck.ps1 results            rebuild logs\RESULTS.md
 ```
 
-**Changing what a policy must do.** Edit its file in `policies/` and run `.\duck.ps1 <policy>` again:
+**Changing what a policy must do.** Edit its part of `duck.toml` and run `.\duck.ps1 <policy>` again:
 
 - *A higher or lower requirement* (the `[stages.pass]` lines): the saved runs are scored again. Training starts
   only if a stage no longer has a run that meets it.
@@ -98,12 +97,12 @@ A stage that has missed twice is left alone until its settings change or a new s
 **How a chain of stages works.** The first stage is trained from scratch and every later one fine-tunes the
 policy accepted before it. A stage is accepted when its own requirement holds and the requirements accepted
 before it still hold. A miss is trained once more with the stage's `retry_settings`. If that misses too, the
-chain carries on from the last accepted policy. Each seed in the policy file gets its own chain, to show how
+chain carries on from the last accepted policy. Each seed listed for the policy in `duck.toml` gets its own chain, to show how
 much of a result is luck.
 
 ## What the training runs have shown
 
-Numbers are in [RESULTS.md](RESULTS.md). The lessons:
+Numbers are in [RESULTS.md](logs/RESULTS.md). The lessons:
 
 | Stage | Outcome | What was learned |
 |---|---|---|
@@ -141,7 +140,7 @@ Extra measurements on the seed-42 stage-4 policy (one run, not part of the stage
 | `stand`: told to stand for 10 s | Stays up, but marches on the spot: both feet down 41% of the time, 52 foot lift-offs, drifts 9 cm, knee at 74% of its limit |
 | `stand`: shoved while standing | Settles after 0.6 m/s |
 
-Stage 1 pass marks (`policies/walker.toml`): 99% stay up, drift under 2 cm in 10 s, both feet down 98% of the
+Stage 1 pass marks (`[walker]` in `duck.toml`): 99% stay up, drift under 2 cm in 10 s, both feet down 98% of the
 time, busiest servo under 35% of its torque limit (a rule of thumb for what a hobby servo holds without overheating).
 ### Stage 1: standing still (passed)
 
@@ -539,20 +538,20 @@ Inside `open_duck_lab\`:
 
 | File or folder | What it does |
 |---|---|
-| `policies\walker.toml`, `policies\getup.toml` | **What each policy must do**: goal, training stages, the settings each stage changes, and its pass marks. |
-| `duck_params.toml` | The shared settings: every tunable number, each with a comment. |
-| `RESULTS.md` | Made automatically: every stage against its pass marks, and every attempt. |
+| `duck.toml` | **Everything, and the only file you edit**: the shared settings (every tunable number, each with a comment), then each policy's goal, tests, training stages and pass marks. |
+| `logs\RESULTS.md` | Made automatically: every stage against its pass marks, and every attempt. |
 | `duck.ps1` | The command you run. See section 4. |
 | `duck_rl\walker_task.py` | **The walking task**: what the policy senses, its actions, its rewards, the commands it is given, when an attempt ends. The file to read to see an RL problem written down. |
 | `duck_rl\getup_task.py` | The get-up task, built on the walking one. |
 | `duck_rl\rewards.py` | Reward formulas written for this project (step clock, foot lift, standing, get-up). |
 | `duck_rl\observations.py` | Sensor formulas written for this project (foot switch, foot load cell). |
-| `duck_rl\ppo.py` | Settings of the learning algorithm. |
-| `duck_rl\params.py` | Reads `duck_params.toml` so the files above can use the values. |
-| `duck_rl\robot.py`, `duck_rl\model\` | The robot: joints, standing pose, servo strength, and the 3D model. |
+| `duck_rl\ppo.py` | Hands the learning algorithm its settings (the numbers are in `[ppo]` and `[training]` of the policy file). |
+| `duck_rl\params.py` | Hands `duck.toml`'s settings to the files above can use the values. |
+| `model\` | The robot itself: its 3D model with joints and masses. |
+| `duck_rl\robot.py` | Tells the simulator how to use the model: standing pose, servo strength. |
 | `duck_rl\train.py` | Trains a policy's stages one after another without supervision and tests each. |
-| `duck_rl\results.py` | Builds `RESULTS.md` from the policy files and the saved tests. |
-| `duck_rl\policy_file.py` | Reads the policy files and scores test reports against the pass marks. |
+| `duck_rl\results.py` | Builds `logs\RESULTS.md` from `duck.toml` and the saved tests. |
+| `duck_rl\policy_file.py` | Reads `duck.toml` and scores test reports against the pass marks. |
 | `duck_rl\tests\capability_test.py` | The measuring stick: top speed, shove limit, payload, servo load. |
 | `duck_rl\tests\stand_test.py` | Standing still and recovering from shoves. |
 | `duck_rl\tests\transition_test.py` | Starts, stops and turns. |
@@ -573,16 +572,16 @@ Open PowerShell, then `cd C:\isaacsim-projects\open_duck_lab`. The policy's name
 | Command | What it does |
 |---|---|
 | `.\duck.ps1` | Lists the policies and the commands. |
-| `.\duck.ps1 walker` | Creates or updates the walker: trains every stage that is missing or changed, tests each result, rewrites `RESULTS.md`. Hours; safe to stop and start again. |
+| `.\duck.ps1 walker` | Creates or updates the walker: trains every stage that is missing or changed, tests each result, rewrites `logs\RESULTS.md`. Hours; safe to stop and start again. |
 | `.\duck.ps1 walker plan` | Prints the stages and pass marks, and what an update would train now. Trains nothing. |
 | `.\duck.ps1 walker play` | Watch the best walker so far: 4 robots at real-time speed. |
 | `.\duck.ps1 walker test` | Runs the tests again on the best walker. |
 | `.\duck.ps1 walker check` | 3 iterations with 64 robots, to check nothing is broken. About 2 minutes. |
 | `.\duck.ps1 walker graphs` | Reward curves in the browser (TensorBoard). |
 | `.\duck.ps1 getup ...` | The same commands for the get-up policy. |
-| `.\duck.ps1 results` | Rebuilds `RESULTS.md`. |
+| `.\duck.ps1 results` | Rebuilds `logs\RESULTS.md`. |
 | `.\duck.ps1 status` | Graphics card state. |
-| `.\duck.ps1 params` | Opens `duck_params.toml` in Notepad. |
+| `.\duck.ps1 edit` | Opens `duck.toml` in Notepad. |
 
 Options: `-Seed 123` and `-Stage s7,s6` for an update or a plan; `-Run <folder>` to play or test a particular
 run; `-Robots 16` for play.
@@ -591,12 +590,12 @@ run; `-Robots 16` for play.
 
 - Never run `play` or open Isaac Sim while training. They fight over the graphics card and the viewer freezes.
 - Keep the laptop plugged in. On battery or a small charger the graphics card is throttled.
-- A policy can only be played with the settings it was trained with. Each run folder stores its own copy of
-  `duck_params.toml`, and `play` uses that automatically.
+- A policy can only be played with the settings it was trained with. Each run folder stores the full list it used
+  (`settings.toml`), and `play` and the tests use that automatically.
 
 ### 5. What the robot is rewarded for
 
-Weights are in the `[rewards]` section of `duck_params.toml`. Positive is encouraged, negative is penalized.
+Weights are in the `[rewards]` section of `duck.toml`. Positive is encouraged, negative is penalized.
 
 | Reward | Why it is there |
 |---|---|
@@ -724,7 +723,7 @@ still, hand back to the walker.
 #### The walker's stages
 
 The walker is one policy that is improved in stages. Each stage changes the practice (commands, shoves, ground)
-and has a test with a pass mark. The exact settings and marks are in `policies\walker.toml`; this table is a summary. A later stage must also keep the earlier marks, otherwise it is rejected.
+and has a test with a pass mark. The exact settings and marks are under `[walker]` in `duck.toml`; this table is a summary. A later stage must also keep the earlier marks, otherwise it is rejected.
 
 | Stage | What the practice adds | What the test checks |
 |---|---|---|
@@ -740,8 +739,8 @@ it can only react after a foot hits something.
 
 ### 12. How the learning works (PPO, step by step)
 
-The algorithm is PPO (Proximal Policy Optimization). The settings are in `duck_rl\ppo.py` and the
-`[training]` section of `duck_params.toml`. One iteration does this:
+The algorithm is PPO (Proximal Policy Optimization). The settings are in the `[ppo]` and `[training]`
+sections of the policy file. One iteration does this:
 
 1. **Collect.** Every robot acts for 24 control steps (about half a second). With 4,096 robots that is 98,304
    steps of experience. The policy does not output one exact action. It outputs a preferred action plus some
@@ -790,8 +789,8 @@ taught us.
 | Privileged critic | The critic sees exact values the robot cannot measure. Also called asymmetric actor-critic | `privileged_critic = true` | Steadier training at no cost on the robot, because the critic is discarded. |
 | Observation noise | Add noise to simulated sensors | Sensor terms in the task files | Prepares for real, imperfect sensors. |
 | Curriculum | Practise easy versions first, harder ones later | The stage order; terrain difficulty levels in stage 6 | Skills trained in order are kept more reliably than all at once. |
-| Fine-tuning | Start from a saved policy | Every stage after the first, in `policies\*.toml` | About 25 minutes a stage instead of over an hour. A fine-tuned policy keeps old habits. |
-| Pass marks and regression tests | Every stage has a test, and a new policy must still pass the old tests | `policies\*.toml`, `duck_rl\train.py`, the `duck_rl\tests\*_test.py` files | Several stages improved their own skill while breaking an earlier one. Without the old tests this would have gone unnoticed. |
+| Fine-tuning | Start from a saved policy | Every stage after the first, in `duck.toml` | About 25 minutes a stage instead of over an hour. A fine-tuned policy keeps old habits. |
+| Pass marks and regression tests | Every stage has a test, and a new policy must still pass the old tests | `duck.toml`, `duck_rl\train.py`, the `duck_rl\tests\*_test.py` files | Several stages improved their own skill while breaking an earlier one. Without the old tests this would have gone unnoticed. |
 | Repeat seeds | Train the same thing again with a different random seed | Chains `r1` (seed 42) and `r2` (seed 7) | One seed missed stage 3 twice; the other passed first try. A single run does not tell you whether a change helped. |
 | Diagnostics before retraining | Measure why a test failed before changing anything | `getup_test.py` reports tall, level, feet down and still separately | Get-up scored 0% standing. The breakdown showed 100% tall and still but 0% level, which pointed straight at the reward. |
 
@@ -825,7 +824,7 @@ same result. A repeat only tells you something new if the seed or a setting is d
 5. Change one thing, retrain from the last good policy, and run every earlier test again.
 6. Before believing a small difference, repeat with another seed.
 
-Where results are kept: `RESULTS.md` (every stage and every attempt), each run folder under `logs\rsl_rl\`
+Where results are kept: `logs\RESULTS.md` (every stage and every attempt), each run folder under `logs\rsl_rl\`
 (`capability.json`, `stand.json`, `transition.json`, `terrain.json` and the settings used), and the
 "Where things stand" table at the top of this file.
 
@@ -882,7 +881,7 @@ bigger motor, more voltage, or a more expensive servo.
 
 #### In the simulation
 
-`[servo]` in `duck_params.toml` holds the servo's numbers; `[servo_knee]` overrides them for the knees only.
+`[servo]` in the policy file holds the servo's numbers; `[servo_knee]` overrides them for the knees only.
 
 | Setting | Datasheet source |
 |---|---|

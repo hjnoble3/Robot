@@ -1,8 +1,8 @@
-"""Writes RESULTS.md from the policy files and the test reports saved in the run folders.
+"""Writes logs/RESULTS.md from duck.toml and the test reports saved in the run folders.
 
     .\\duck.ps1 results          (or: .venv\\Scripts\\python.exe duck_rl\\results.py)
 
-Nothing is typed by hand: the requirements come from ``policies/*.toml`` and the numbers from the .json files
+Nothing is typed by hand: the requirements come from ``duck.toml`` and the numbers from the .json files
 each test wrote. Changing a pass mark and running this again re-scores every saved run.
 """
 
@@ -12,17 +12,15 @@ from policy_file import (
     ROOT,
     SHORT,
     all_policies,
+    best_attempt,
     holds,
     latest_checkpoint,
+    misses,
     read_attempts,
     show,
     show_mark,
     stage_marks,
 )
-
-
-def misses(marks: dict, metrics: dict) -> int:
-    return sum(not holds(mark, metrics.get(name)) for name, mark in marks.items())
 
 
 def best_for_stage(stage_id: str, marks: dict, attempts: list[dict]) -> tuple[dict | None, bool]:
@@ -36,12 +34,6 @@ def best_for_stage(stage_id: str, marks: dict, attempts: list[dict]) -> tuple[di
     return min(tested, key=lambda a: (misses(marks, a["metrics"]), -len(a["met"]), [-ord(c) for c in a["run"]])), False
 
 
-def best_attempt(policy: dict, attempts: list[dict]) -> dict | None:
-    """The run that meets the most stages; ties go to more individual requirements held, then to the newest."""
-    every_mark = {n: m for s in policy["stages"] for n, m in stage_marks(policy, s["id"]).items()}
-    return max(attempts, key=lambda a: (len(a["met"]), -misses(every_mark, a["metrics"]), a["run"]), default=None)
-
-
 def policy_section(policy: dict) -> list[str]:
     info, attempts = policy["policy"], read_attempts(policy)
     out = [
@@ -52,7 +44,7 @@ def policy_section(policy: dict) -> list[str]:
         f"- Senses: {info['senses']}",
         f"- Outputs: {info['outputs']}",
         f"- Each practice attempt: {info['episode']}",
-        f"- Requirements and training stages: `policies/{policy['key']}.toml`",
+        f"- Requirements and training stages: the `[{policy['key']}]` part of `duck.toml`",
         "",
     ]
 
@@ -129,8 +121,8 @@ def write() -> None:
     ]
     for policy in all_policies():
         lines += policy_section(policy)
-    (ROOT / "RESULTS.md").write_text("\n".join(lines), encoding="utf-8")
-    print(f"Wrote {ROOT / 'RESULTS.md'}")
+    (ROOT / "logs" / "RESULTS.md").write_text("\n".join(lines), encoding="utf-8")
+    print(f"Wrote {ROOT / 'logs' / 'RESULTS.md'}")
 
 
 if __name__ == "__main__":

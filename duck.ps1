@@ -3,13 +3,14 @@
     Train, watch and measure the Open Duck Mini policies.
 
     .\duck.ps1                    list the policies and the commands
-    .\duck.ps1 walker             create or update the walker: train what is missing, test it, write RESULTS.md
+    .\duck.ps1 walker             create or update the walker: train what is missing, test it, write logs\RESULTS.md
     .\duck.ps1 walker play        watch the best walker so far
 
-    A policy is described by a file in policies\ (its goal, training stages and requirements).
+    Everything is in one file, duck.toml: the shared settings (rewards, servos, learning algorithm), then each
+    policy's goal, how it is tested, its training stages and their requirements.
 #>
 param(
-    [Parameter(Position = 0)][string]$Policy = 'help',   # a file name in policies\ (walker, getup), or: results, status, params
+    [Parameter(Position = 0)][string]$Policy = 'help',   # a policy in duck.toml (walker, getup), or: edit, results, status
     [Parameter(Position = 1)][ValidateSet('update', 'plan', 'play', 'test', 'check', 'graphs')]
     [string]$Action = 'update',
     [int[]]$Seed,        # update / plan: these seeds instead of the ones in the policy file
@@ -23,33 +24,45 @@ $uv = 'C:\isaacsim-projects\tools\uv-venv\Scripts\uv.exe'
 $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 $physics = 'physics=isaacsim_physx'
 $env:OMNI_KIT_ACCEPT_EULA = 'YES'   # NVIDIA Omniverse License Agreement
-$policies = @(Get-ChildItem (Join-Path $PSScriptRoot 'policies') -Filter '*.toml' | ForEach-Object { $_.BaseName })
+# A policy is a top-level [name] table in duck.toml that has a task line.
+$config = Join-Path $PSScriptRoot 'duck.toml'
+$policyInfo = [ordered]@{}; $section = ''
+foreach ($line in Get-Content $config) {
+    if ($line -match '^\[([^\]]+)\]') { $section = $Matches[1] }
+    elseif ($section -notmatch '[.\[]' -and $line -match '^(task|log_folder)\s*=\s*"(.+?)"') {
+        if (-not $policyInfo.Contains($section)) { $policyInfo[$section] = @{} }
+        $policyInfo[$section][$Matches[1]] = $Matches[2]
+    }
+}
+$policies = @($policyInfo.Keys)
 
 function Show-Help {
     @"
 
   Open Duck Mini policies:  $($policies -join ', ')
-  Each one is described in policies\<name>.toml: its goal, its training stages, and what each stage must achieve.
+  Everything is in ONE file, duck.toml: the shared settings (rewards, servos, learning algorithm), then for each
+  policy its goal, how it is tested, its training stages, and what each stage must achieve.
 
   .\duck.ps1 <policy>            create or update it: train every stage that is missing or changed, test each
-                                 result, and rewrite RESULTS.md. Hours; safe to stop (Ctrl+C) and start again.
+                                 result, and rewrite logs\RESULTS.md. Hours; safe to stop (Ctrl+C) and start again.
   .\duck.ps1 <policy> plan       print the stages and requirements, and what an update would train now
   .\duck.ps1 <policy> play       watch the best policy so far (4 robots, real time)
   .\duck.ps1 <policy> test       run its tests again on the best policy
   .\duck.ps1 <policy> check      3 training iterations with 64 robots: proves everything still runs (2 minutes)
   .\duck.ps1 <policy> graphs     reward curves in the browser (TensorBoard)
 
-  .\duck.ps1 results             rebuild RESULTS.md from the saved test reports
+  .\duck.ps1 edit                open duck.toml in Notepad
+  .\duck.ps1 results             rebuild logs\RESULTS.md from the saved test reports
   .\duck.ps1 status              graphics card state
-  .\duck.ps1 params              open duck_params.toml (servos, rewards, physics: shared by every policy)
 
   Options:  -Seed 123        update / plan: use this seed (several: -Seed 1,2)
             -Stage s7,s6     update / plan: only train these stages
             -Run <folder>    play / test: that run instead of the best one
             -Robots 16       play / check: number of robots
 
-  To change what a policy must do, edit its file in policies\ and run  .\duck.ps1 <policy>  again:
-    a changed requirement re-scores the saved runs; a changed or added stage is trained.
+  To change what a policy must do, edit duck.toml and run  .\duck.ps1 <policy>  again:
+    a changed requirement re-scores the saved runs; a changed setting or an added stage is trained;
+    a changed test setting trains nothing (run  .\duck.ps1 <policy> test  to measure again).
   Do not play or open Isaac Sim while training: they compete for the graphics card.
 
 "@ | Write-Host
@@ -66,21 +79,23 @@ function Show-GpuState {
     if (Get-Process kit -ErrorAction SilentlyContinue) { Write-Warning 'Isaac Sim is open and using the GPU. Close it while training.' }
 }
 
-# The line  key = "value"  from the [policy] section of a policy file.
+# task or log_folder of the chosen policy.
 function Get-PolicyValue([string]$key) {
-    $m = Select-String -Path (Join-Path $PSScriptRoot "policies\$Policy.toml") -Pattern "^$key\s*=\s*""(.+)""" | Select-Object -First 1
-    if (-not $m) { throw "policies\$Policy.toml has no $key." }
-    $m.Matches[0].Groups[1].Value
+    $v = $policyInfo[$Policy][$key]
+    if (-not $v) { throw "duck.toml: [$Policy] has no $key." }
+    $v
 }
 
 switch ($Policy) {
     'help'    { Show-Help; return }
+    'edit'    { Start-Process notepad.exe $config; return }
     'status'  { Show-GpuState; return }
-    'params'  { Start-Process notepad.exe (Join-Path $PSScriptRoot 'duck_params.toml'); return }
     'results' { & $python duck_rl\results.py; return }
 }
 if ($Policy -notin $policies) { throw "No policy named '$Policy'. Policies: $($policies -join ', '). Run .\duck.ps1 for help." }
 
+$env:DUCK_POLICY = $Policy   # tells the task code which policy file holds its settings
+Remove-Item Env:OPEN_DUCK_PARAMS -ErrorAction SilentlyContinue
 $extra = @(); foreach ($s in $Seed) { $extra += '--seed', $s }; if ($Stage) { $extra += '--stage', $Stage }
 switch ($Action) {
     'update' { Show-GpuState; & $python duck_rl\train.py $Policy update @extra }
@@ -90,7 +105,7 @@ switch ($Action) {
         $r = @(); if ($Run) { $r = '--run', $Run }
         $best = @(& $python duck_rl\train.py $Policy best @r)
         if ($LASTEXITCODE -ne 0) { return }
-        $env:OPEN_DUCK_PARAMS = $best[1]   # the settings this run was trained with: the policy's inputs must match
+        if ($best.Count -gt 1 -and $best[1]) { $env:OPEN_DUCK_PARAMS = $best[1] }   # the settings this run was trained with: the policy's inputs must match
         Write-Host "Playing $($best[0])"
         $n = if ($Robots) { $Robots } else { 4 }
         & $uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task (Get-PolicyValue 'task') --checkpoint $best[0] --num_envs $n --viz kit --real-time $physics

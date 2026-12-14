@@ -1,18 +1,25 @@
-"""Loads ``duck_params.toml`` from the project root (or the file named by ``OPEN_DUCK_PARAMS``)."""
+"""The settings the task files read, as ``P.<section>.<name>`` (for example ``P.rewards.fall``).
+
+They come from ``duck.toml`` in the project root: the shared settings, with the settings of the policy named by
+the environment variable ``DUCK_POLICY`` (``walker`` if it is not set) laid over them. When ``OPEN_DUCK_PARAMS``
+names a settings file saved with a training run, its values are laid over those, so a saved policy is always
+played and tested with the numbers it was trained with. ``duck.ps1`` and ``train.py`` set both variables.
+"""
 
 import os
 import tomllib
-from pathlib import Path
 from types import SimpleNamespace
 
-PARAMS_FILE = Path(os.environ.get("OPEN_DUCK_PARAMS", Path(__file__).resolve().parents[1] / "duck_params.toml"))
+from .policy_file import base_settings, load_policy, merge
 
 
 def _load() -> SimpleNamespace:
-    with open(PARAMS_FILE, "rb") as f:
-        data = tomllib.load(f)
-    return SimpleNamespace(**{section: SimpleNamespace(**values) for section, values in data.items()})
+    settings = base_settings(load_policy(os.environ.get("DUCK_POLICY", "walker")))
+    run_file = os.environ.get("OPEN_DUCK_PARAMS")
+    if run_file:
+        with open(run_file, "rb") as f:
+            settings = merge(settings, {k: v for k, v in tomllib.load(f).items() if isinstance(v, dict)})
+    return SimpleNamespace(**{section: SimpleNamespace(**values) for section, values in settings.items()})
 
 
 P = _load()
-"""Parameters as ``P.<section>.<name>``, e.g. ``P.rewards.fall``."""

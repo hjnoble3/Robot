@@ -12,10 +12,9 @@ Known simplification: the robot's parts cannot collide with each other (as in th
 pass through the body. Joint limits prevent most of that, but a get-up learned here may use motions the real
 parts would block.
 
-Tunable values live in the ``[getup]`` section of ``duck_params.toml``; every one has a default here.
+Every number is in ``duck.toml``: ``[getup.settings.getup]`` for this task, the rest shared with the walker.
 """
 
-from types import SimpleNamespace
 
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import ObservationGroupCfg as ObsGroup
@@ -32,16 +31,12 @@ from .params import P
 from .robot import BASE_BODY, LEG_JOINTS
 from .walker_task import OpenDuckMiniFlatEnvCfg
 
-U = getattr(P, "getup", SimpleNamespace())
-
-
-def setting(name: str, default):
-    return getattr(U, name, default)
+U = P.getup  # this task's own numbers
 
 
 GETUP_JOINTS = [*LEG_JOINTS, "neck_pitch", "head_pitch"]
-LYING_HEIGHT = setting("lying_height", 0.05)  # [m] trunk height when lying on the floor
-STANDING_HEIGHT = setting("standing_height", 0.145)  # [m] trunk height when standing in the home pose
+LYING_HEIGHT = U.lying_height  # [m] trunk height when lying on the floor
+STANDING_HEIGHT = U.standing_height  # [m] trunk height when standing in the home pose
 HEIGHTS = {"lying": LYING_HEIGHT, "standing": STANDING_HEIGHT}
 ROBOT_JOINTS = SceneEntityCfg("robot", joint_names=GETUP_JOINTS)
 
@@ -50,22 +45,22 @@ ROBOT_JOINTS = SceneEntityCfg("robot", joint_names=GETUP_JOINTS)
 class GetupRewards:
     """Reward terms. Each weight is multiplied by the 0.02 s control step."""
 
-    upright = RewTerm(func=duck_rew.getup_upright, weight=setting("upright", 1.0))
-    height = RewTerm(func=duck_rew.getup_height, weight=setting("height", 2.0), params=HEIGHTS)
+    upright = RewTerm(func=duck_rew.getup_upright, weight=U.upright)
+    height = RewTerm(func=duck_rew.getup_height, weight=U.height, params=HEIGHTS)
     stand_pose = RewTerm(
         func=duck_rew.getup_stand_pose,
-        weight=setting("stand_pose", 3.0),
-        params={**HEIGHTS, "tolerance": setting("stand_pose_tolerance", 0.35), "asset_cfg": ROBOT_JOINTS},
+        weight=U.stand_pose,
+        params={**HEIGHTS, "tolerance": U.stand_pose_tolerance, "asset_cfg": ROBOT_JOINTS},
     )
     stand_motion = RewTerm(
-        func=duck_rew.getup_stand_motion, weight=setting("stand_motion", -0.02), params={**HEIGHTS, "asset_cfg": ROBOT_JOINTS}
+        func=duck_rew.getup_stand_motion, weight=U.stand_motion, params={**HEIGHTS, "asset_cfg": ROBOT_JOINTS}
     )
-    action_rate = RewTerm(func=mdp.action_rate_l2, weight=setting("action_jitter", -0.01))
-    torque = RewTerm(func=mdp.joint_torques_l2, weight=setting("torque", -2.0e-4), params={"asset_cfg": ROBOT_JOINTS})
+    action_rate = RewTerm(func=mdp.action_rate_l2, weight=U.action_jitter)
+    torque = RewTerm(func=mdp.joint_torques_l2, weight=U.torque, params={"asset_cfg": ROBOT_JOINTS})
     joint_acceleration = RewTerm(
-        func=mdp.joint_acc_l2, weight=setting("joint_acceleration", -1.0e-7), params={"asset_cfg": ROBOT_JOINTS}
+        func=mdp.joint_acc_l2, weight=U.joint_acceleration, params={"asset_cfg": ROBOT_JOINTS}
     )
-    joint_limits = RewTerm(func=mdp.joint_pos_limits, weight=setting("joint_limits", -1.0), params={"asset_cfg": ROBOT_JOINTS})
+    joint_limits = RewTerm(func=mdp.joint_pos_limits, weight=U.joint_limits, params={"asset_cfg": ROBOT_JOINTS})
 
 
 @configclass
@@ -106,7 +101,7 @@ class OpenDuckMiniGetupEnvCfg(OpenDuckMiniFlatEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        self.episode_length_s = setting("episode_seconds", 8.0)
+        self.episode_length_s = U.episode_seconds
 
         # -- always a flat floor, no terrain levels
         self.scene.terrain.terrain_type = "plane"
@@ -115,7 +110,7 @@ class OpenDuckMiniGetupEnvCfg(OpenDuckMiniFlatEnvCfg):
 
         # -- actions: legs plus neck and head pitch, with a wide range (walking uses 0.25 rad)
         self.actions.joint_pos.joint_names = GETUP_JOINTS
-        self.actions.joint_pos.scale = setting("action_scale", 1.0)
+        self.actions.joint_pos.scale = U.action_scale
 
         # -- observations and rewards of this task replace the walking ones
         self.observations.policy = GetupPolicyObs()
@@ -132,7 +127,7 @@ class OpenDuckMiniGetupEnvCfg(OpenDuckMiniFlatEnvCfg):
         self.terminations.bad_orientation = None
 
         # -- start: dropped from a small height in any orientation, legs anywhere within +/- 0.6 rad of home
-        drop = setting("drop_height", [0.10, 0.25])
+        drop = U.drop_height
         self.events.reset_base = EventTerm(
             func=mdp.reset_root_state_with_random_orientation,
             mode="reset",
@@ -141,7 +136,7 @@ class OpenDuckMiniGetupEnvCfg(OpenDuckMiniFlatEnvCfg):
                 "velocity_range": {k: (-0.3, 0.3) for k in ("x", "y", "z", "roll", "pitch", "yaw")},
             },
         )
-        spread = setting("start_joint_spread", 0.6)
+        spread = U.start_joint_spread
         self.events.reset_robot_joints = EventTerm(
             func=mdp.reset_joints_by_offset,
             mode="reset",

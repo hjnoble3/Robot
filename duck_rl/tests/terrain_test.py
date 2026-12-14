@@ -15,17 +15,17 @@ Two trials are run on every tile and written to a JSON report:
 * stand - walk for 4 s, then stand still for 6 s; reports the share that stayed up and how far they drifted
           while standing (a robot sliding down a ramp drifts).
 
-``--friction`` sets the grip between the robot and the ground for the whole run (1.0 is rubber on a dry floor,
-0.2 is close to a wet tile). ``--only flat`` keeps just the flat tile, for a quick slippery-floor check.
+``friction`` in ``[walker.tests.terrain]`` sets the grip between the robot and the ground for the whole run (1.0 is rubber on a dry floor,
+0.2 is close to a wet tile). ``only = ["flat"]`` keeps just the flat tile, for a quick slippery-floor check.
 
 The policy has never seen anything but a flat hard floor and has no sensor for the ground ahead, so this
-measures how much it copes with blind. Usage (from the project folder; ``terrain_test.ps1`` wraps this)::
+measures how much it copes with blind. Usage (``.\\duck.ps1 walker test`` runs it)::
 
-    uv run --extra isaacsim python duck_rl/tests/terrain_test.py --task <task> --checkpoint <model.pt> \
-        --out terrain.json physics=isaacsim_physx
+    uv run --extra isaacsim python duck_rl/tests/terrain_test.py walker [run folder]
 
-The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint
-was trained with.
+The policy name is the only argument needed. The task, the checkpoint (the best run unless one is named), the
+settings it was trained with and this test's own numbers (``[walker.tests.terrain]``) all come from
+``duck.toml`` and the run folder. The report is written to ``<run folder>/terrain.json``.
 """
 
 import warp as wp
@@ -40,27 +40,27 @@ import traceback  # noqa: E402
 
 import torch  # noqa: E402
 
-TILE = 10.0  # [m] side of one test tile
-PLATFORM = 1.5  # [m] flat square in the middle of each tile where the robots start
-ROBOTS_PER_TILE = 60
-WALK_SPEED = 0.3  # [m/s] forward command; 10 s of it stays inside a tile
-WALK_SECONDS = 10.0
-STAND_AFTER = 4.0  # [s] of walking before the stand command in the stand trial
-STAND_SECONDS = 6.0
-PASS = 0.9  # share of robots that must stay up for a tile to count as "can do"
-KEEP_PROGRESS = 0.6  # ...and they must cover this share of the distance covered on the flat tile
-AT_LIMIT = 0.95  # a servo counts as "at its limit" above this fraction of its torque limit
+from duck_rl.policy_file import test_setup  # noqa: E402
+
+# Run as:  terrain_test.py <policy> [run folder]. Every number below is in [walker.tests.terrain] of duck.toml.
+T = test_setup("terrain")
+TILE, PLATFORM = T["tile"], T["platform"]
+ROBOTS_PER_TILE = T["robots_per_tile"]
+WALK_SPEED, WALK_SECONDS = T["walk_speed"], T["walk_seconds"]
+STAND_AFTER, STAND_SECONDS = T["stand_after"], T["stand_seconds"]
+PASS = T["pass_share"]
+KEEP_PROGRESS = T["keep_progress"]
+AT_LIMIT = T["at_limit"]
+ONLY = T.get("only", [])  # kinds of ground to keep; empty means all
+FRICTION = T.get("friction")  # grip between robot and ground for the whole run; not set means the trained range
+
+
+def _unit(kind: str) -> str:
+    return "" if kind == "flat" else "deg" if kind.startswith("slope") else "cm"
+
 
 # kind -> (unit, levels). Levels run from easy to hard and go well past what the robot is expected to manage.
-LEVELS = {
-    "flat": ("", [0.0]),
-    "slope_down": ("deg", [5.0, 10.0, 15.0, 20.0, 25.0, 30.0]),
-    "slope_up": ("deg", [5.0, 10.0, 15.0, 20.0, 25.0, 30.0]),
-    "stairs_down": ("cm", [1.0, 2.0, 3.0, 4.0, 6.0, 8.0]),
-    "stairs_up": ("cm", [1.0, 2.0, 3.0, 4.0, 6.0, 8.0]),
-    "threshold": ("cm", [0.5, 1.0, 1.5, 2.0, 3.0, 4.0]),
-    "rough": ("cm", [0.5, 1.0, 2.0, 3.0, 4.0]),
-}
+LEVELS = {kind: (_unit(kind), levels) for kind, levels in T["levels"].items()}
 
 
 def build_tiles(only: list[str]):
@@ -109,11 +109,9 @@ def build_tiles(only: list[str]):
 
 
 def main() -> int:
-    own = argparse.ArgumentParser(add_help=False)
-    own.add_argument("--out", required=True, help="Path of the JSON report to write.")
-    own.add_argument("--only", default="", help="Comma-separated kinds of ground to keep (default: all).")
-    own.add_argument("--friction", type=float, default=None, help="Grip between robot and ground for the whole run.")
-    own.add_argument("--label", default="", help="Name of this design variant, stored in the report.")
+    own = argparse.ArgumentParser(add_help=False)  # filled in by test_setup
+    own.add_argument("--out", required=True)
+    own.add_argument("--label", default="")
     own_args, rest = own.parse_known_args(sys.argv[1:])
 
     from isaaclab.app import launch_simulation
@@ -133,9 +131,9 @@ def main() -> int:
 
     import duck_rl  # noqa: F401  (registers the duck task)
 
-    generator, tiles = build_tiles([k for k in own_args.only.split(",") if k])
+    generator, tiles = build_tiles(ONLY)
     if not tiles:
-        raise SystemExit(f"--only matched nothing; kinds are {', '.join(LEVELS)}")
+        raise SystemExit(f"'only' in [tests.terrain] matched nothing; kinds are {', '.join(LEVELS)}")
     args_cli = backend._parse_args(["--num_envs", str(len(tiles) * ROBOTS_PER_TILE), *rest])
     installed_version = check_rsl_rl_version()
     env_cfg, agent_cfg = resolve_task_config(args_cli.task, args_cli.agent, play_mode=True)
@@ -145,11 +143,11 @@ def main() -> int:
     env_cfg.scene.terrain.terrain_generator = generator
     env_cfg.scene.terrain.max_init_terrain_level = None
     env_cfg.curriculum.terrain_levels = None  # robots stay on the tile they are given
-    if own_args.friction is not None:
+    if FRICTION is not None:
         # the ground has friction 1.0 and the two are multiplied, so this is the grip the feet get
         params = env_cfg.events.physics_material.params
-        params["static_friction_range"] = (own_args.friction, own_args.friction)
-        params["dynamic_friction_range"] = (0.8 * own_args.friction, 0.8 * own_args.friction)
+        params["static_friction_range"] = (FRICTION, FRICTION)
+        params["dynamic_friction_range"] = (0.8 * FRICTION, 0.8 * FRICTION)
 
     # Trial conditions are scripted below, so switch off the training-time randomness that would blur them.
     env_cfg.events.push_robot = None
@@ -180,7 +178,7 @@ def main() -> int:
             policy = runner.get_inference_policy(device=env.unwrapped.device)
             report = run_trials(env, policy, tiles)
             report["label"] = own_args.label
-            report["friction"] = own_args.friction
+            report["friction"] = FRICTION
             report["checkpoint"] = str(checkpoint)
             with open(own_args.out, "w", encoding="utf-8") as f:
                 json.dump(report, f, indent=2)

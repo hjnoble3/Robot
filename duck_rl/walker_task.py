@@ -4,7 +4,7 @@ Built on Isaac Lab's velocity locomotion base task (the same one used for G1/H1/
 2 kg, 0.3 m tall robot with hobby servos. The policy drives the ten leg joints at 50 Hz; the head is held
 at its default pose by the servos.
 
-Tunable values live in ``duck_params.toml`` at the project root.
+Every number is in ``duck.toml``.
 """
 
 import math
@@ -34,7 +34,7 @@ G = P.gait
 S = P.sensors
 
 FOOT_SENSOR = SceneEntityCfg("contact_forces", body_names=FOOT_BODIES)
-# Settings added after the first runs: a run folder's older duck_params.toml lacks them, and then they are off.
+# Settings added after the first runs: an older run folder's saved settings lack them, and then they are off.
 CLOCK_COMMAND = "base_velocity" if getattr(G, "stop_clock_when_standing", False) else None
 T = getattr(P, "terrain", SimpleNamespace())
 # The flat-floor tests (stand, capability, transition) set OPEN_DUCK_FLAT=1 so that a policy trained on
@@ -223,7 +223,7 @@ class OpenDuckMiniFlatEnvCfg(LocomotionVelocityRoughEnvCfg):
             self.scene.terrain.terrain_generator = None
             self.curriculum.terrain_levels = None
         else:
-            raise ValueError(f'duck_params.toml: [terrain] kind must be "flat" or "household", not "{TERRAIN_KIND}"')
+            raise ValueError(f'[terrain] kind must be "flat" or "household", not "{TERRAIN_KIND}"')
         self.scene.terrain.visual_material = None
         self.scene.height_scanner = None
         self.scene.contact_forces.prim_path = "{ENV_REGEX_NS}/Robot/.*"
@@ -232,7 +232,7 @@ class OpenDuckMiniFlatEnvCfg(LocomotionVelocityRoughEnvCfg):
         # gait clock, so the policy knows which foot's turn it is to step
         policy = self.observations.policy
         policy.gait_phase = ObsTerm(func=duck_rew.gait_phase, params={"period": G.period, "command_name": CLOCK_COMMAND})
-        # sensors: see [sensors] in duck_params.toml
+        # sensors: see [sensors] in the policy file
         if not S.true_body_velocity:
             policy.base_lin_vel = None
         if S.foot_contact:

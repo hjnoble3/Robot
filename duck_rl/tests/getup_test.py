@@ -7,13 +7,13 @@ the policy trained on), lets the policy run for 8 s, and reports by how each rob
 * time_s       how long the ones that made it took, from the drop until they were standing for good (median)
 * servo        busiest servo: its average torque as a share of its limit, and the share of time at its limit
 
-The stage-5 pass mark is 90% of all robots standing at the end. Usage (``duck.ps1 getup`` wraps this)::
+The stage-5 pass mark is 90% of all robots standing at the end. Usage (``.\\duck.ps1 getup test`` runs it)::
 
-    uv run --extra isaacsim python duck_rl/tests/getup_test.py --task OpenDuckLab-Getup-Open-Duck-Mini \
-        --checkpoint <model.pt> --out getup.json physics=isaacsim_physx
+    uv run --extra isaacsim python duck_rl/tests/getup_test.py getup [run folder]
 
-The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint
-was trained with.
+The policy name is the only argument needed. The task, the checkpoint (the best run unless one is named), the
+settings it was trained with and this test's own numbers (``[getup.tests.getup]``) all come from
+``duck.toml`` and the run folder. The report is written to ``<run folder>/getup.json``.
 """
 
 import warp as wp
@@ -22,25 +22,28 @@ wp.config.enable_backward = False
 
 import argparse  # noqa: E402
 import json  # noqa: E402
+import os  # noqa: E402
 import sys  # noqa: E402
 import traceback  # noqa: E402
 
 import torch  # noqa: E402
 
-ROBOTS = 1000
-SECONDS = 8.0
-LANDED_AT = 0.6  # [s] after the drop, when the lying position is read
-STILL_SPEED = 0.08  # [m/s]
-from duck_rl.policy_file import stage_marks  # noqa: E402
+from duck_rl.policy_file import stage_marks, test_setup  # noqa: E402
 
-PASS_SHARE = stage_marks("getup", "s5", prefix="getup_")["standing"][1]  # set in policies/getup.toml
-AT_LIMIT = 0.95  # a servo counts as "at its limit" above this fraction of its torque limit
+# Run as:  getup_test.py <policy> [run folder]. Every number below is in [getup.tests.getup] of duck.toml.
+T = test_setup("getup")
+ROBOTS = T["robots"]
+SECONDS = T["seconds"]
+LANDED_AT = T["landed_at"]
+STILL_SPEED = T["still_speed"]
+AT_LIMIT = T["at_limit"]
+PASS_SHARE = stage_marks(os.environ["DUCK_POLICY"], "s5", prefix="getup_")["standing"][1]  # the stage's requirement
 
 
 def main() -> int:
-    own = argparse.ArgumentParser(add_help=False)
-    own.add_argument("--out", required=True, help="Path of the JSON report to write.")
-    own.add_argument("--label", default="", help="Name of this variant, stored in the report.")
+    own = argparse.ArgumentParser(add_help=False)  # filled in by test_setup
+    own.add_argument("--out", required=True)
+    own.add_argument("--label", default="")
     own_args, rest = own.parse_known_args(sys.argv[1:])
 
     from isaaclab.app import launch_simulation
@@ -60,7 +63,7 @@ def main() -> int:
 
     import duck_rl  # noqa: F401  (registers the duck tasks)
 
-    args_cli = backend._parse_args(["--num_envs", str(ROBOTS), *rest])
+    args_cli = backend._parse_args(rest)
     installed_version = check_rsl_rl_version()
     env_cfg, agent_cfg = resolve_task_config(args_cli.task, args_cli.agent, play_mode=True)
     env_cfg.events.add_base_mass = None

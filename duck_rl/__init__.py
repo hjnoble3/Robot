@@ -7,13 +7,13 @@ Files, in the order worth reading:
     rewards.py       reward formulas written for this project (step clock, standing, get-up)
     observations.py  sensor formulas written for this project (foot switch, foot load cell)
     ppo.py           settings of the learning algorithm (PPO)
-    params.py        reads duck_params.toml
+    params.py        hands duck.toml's settings to the task files
     robot.py, model/ the robot: joints, servos, standing pose, and the 3D model
 
-    train.py         trains a policy through the stages in policies/<name>.toml and tests each result
+    train.py         trains a policy through the stages in duck.toml and tests each result
     tests/           the tests: each measures one skill and writes a .json report
-    results.py       writes RESULTS.md from those reports
-    policy_file.py   reads policies/<name>.toml and scores reports against its pass marks
+    results.py       writes logs/RESULTS.md from those reports
+    policy_file.py   reads duck.toml and scores reports against its pass marks
 
 Isaac Lab finds the tasks by the names registered below.
 """

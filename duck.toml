@@ -1,0 +1,399 @@
+# Everything about the Open Duck policies, in one file. This is the only file you edit.
+#
+#   .\duck.ps1 walker            create or update the walker: train what is missing or changed, test it
+#   .\duck.ps1 walker plan       print its stages and requirements, and what an update would train
+#   .\duck.ps1 walker play       watch the best walker so far
+#   .\duck.ps1 getup ...         the same for the get-up policy
+#
+# Layout, top to bottom:
+#   1. Shared settings   every number the robot, the task and the learning algorithm use
+#   2. [walker]          the walking policy: goal, how it is tested, its training stages and requirements
+#   3. [getup]           the get-up policy: goal, its own task numbers, its test, its stage
+#
+# What happens when you change something and run  .\duck.ps1 <policy>  again:
+#   a setting, or a stage's settings   -> every stage that setting reaches is trained again
+#   a requirement (a 'pass' line)      -> saved runs are scored again; training only if none meets it
+#   a test's numbers                   -> nothing is trained; run  .\duck.ps1 <policy> test  to measure again
+#   a new stage at the end             -> it is trained on top of the last accepted policy
+
+# ---------------------------------------------------------------------------------------------------------
+# 1. SHARED SETTINGS. Both policies use these. A stage (further down) lists only what it changes from them.
+# ---------------------------------------------------------------------------------------------------------
+
+[simulation]
+physics = "physx"        # "physx" = Isaac Sim's physics (use this for Isaac Sim scenes), "newton" = MuJoCo-Warp (lighter)
+
+[training]
+num_robots = 4096        # robots simulated in parallel while training. Lower if the GPU runs out of memory
+steps_per_iteration = 24 # control steps collected from every robot per iteration
+save_every = 100         # write a checkpoint every N iterations
+learning_rate = 1.0e-3
+entropy = 0.008          # exploration bonus; raise if it gets stuck standing, lower if the gait stays jittery
+
+[network]
+hidden_layers = [256, 128, 128]
+
+[commands]               # what the duck is asked to do during training
+forward_speed = [-0.1, 0.9]   # [m/s] min, max (0.9 m/s = 2 mph)
+side_speed = [-0.1, 0.1]      # [m/s]
+turn_rate = [-1.0, 1.0]       # [rad/s]
+standing_fraction = 0.25      # share of robots told to stand still
+
+[gait]                   # the step rhythm the duck is asked to follow
+period = 0.45            # [s] one full left+right cycle (each step 0.225 s). Lower = quicker steps
+swing_fraction = 0.4     # share of the cycle each foot spends in the air; below 0.5 leaves both feet down between steps
+stop_clock_when_standing = true   # the step clock reads zero while told to stand, so there is no rhythm to march to
+
+[control]
+action_scale = 0.25      # [rad] how far a full-scale action moves a joint from the standing pose
+episode_seconds = 20.0
+
+[servo]                  # Feetech STS3215, values identified by the Open Duck project
+stiffness = 13.37        # [N*m/rad]
+damping = 0.56           # [N*m*s/rad]
+armature = 0.027         # [kg*m^2]
+friction = 0.068         # [N*m]
+torque_limit = 3.23      # [N*m]
+speed_limit = 5.24       # [rad/s]
+
+# [servo_knee]           # optional: a different servo for the two knees. Remove the "# " to use it.
+# torque_limit = 5.0     # [N*m]   any value listed here replaces the [servo] one for the knees only
+# speed_limit = 8.0      # [rad/s]
+
+[sensors]                # what the policy can sense. Changing these means retraining from scratch
+true_body_velocity = false   # exact body speed; a real robot cannot measure this, keep false for honest results
+foot_contact = true          # on/off switch under each foot
+foot_load = false            # load cell under each foot: how much weight it carries (0 = in the air, 1 = whole robot)
+privileged_critic = true     # training-only: the scoring network sees exact speed and foot forces; not used on the robot
+
+[rewards]                # positive = encouraged, negative = penalized
+track_forward_side_speed = 2.0
+track_forward_side_tolerance = 0.1   # [m/s] smaller = stricter speed tracking
+track_turn_rate = 1.5
+track_turn_tolerance = 0.4           # [rad/s]
+gait_contact = 2.0                   # reward for feet following the gait clock (left, right, left, ...)
+foot_lift = 1.0                      # reward for raising the foot whose turn it is to step
+foot_lift_target = 0.03              # [m] lift height that earns full reward
+feet_slide = -0.5
+fall = -200.0
+tilt = -2.0                          # body not level
+bounce = -0.2                        # vertical body speed
+wobble = -0.05                       # roll/pitch body rates
+torque = -1.0e-3
+joint_acceleration = -1.0e-7
+action_jitter = -0.05                # action change between steps
+joint_limits = -1.0
+hip_splay = -0.2                     # hip yaw/roll away from the standing pose
+stand_still_pose = -0.5              # leaving the standing pose when told to stand
+stand_feet_down = -1.0               # per foot off the ground when told to stand
+stand_joint_speed = -0.02            # joints moving when told to stand
+stand_torque = -0.01                 # servo effort when told to stand
+
+[disturbances]
+push_every_seconds = [5.0, 10.0]
+push_speed = 0.5                     # [m/s] sideways shove applied to the body
+friction_range = [0.6, 1.0]          # ground friction randomized per robot
+
+[termination]
+tip_angle = 1.0                      # [rad] episode ends when the body tilts further than this
+
+[ppo]                    # the learning algorithm (see "How the learning works" in the README)
+discount = 0.99          # gamma: how far ahead rewards count. 0.99 at 50 steps a second is roughly 2 seconds
+lam = 0.95               # how much the advantage trusts real outcomes against the critic's guess
+clip = 0.2               # limit on how far one update may move the policy
+epochs = 5               # times each batch of experience is reused
+mini_batches = 4         # parts each batch is split into
+target_change = 0.01     # desired_kl: the learning rate is raised or lowered to keep the policy change near this
+value_loss = 1.0         # weight of the critic's error in the loss
+max_grad_norm = 1.0      # gradient clipping
+start_noise = 1.0        # init_std: how random the actions are at the start of training
+
+
+# ---------------------------------------------------------------------------------------------------------
+# 2. THE WALKER
+# ---------------------------------------------------------------------------------------------------------
+
+[walker]
+name = "Walker"
+goal = "Move the body at the speed and turn rate it is told, or stand still, without falling."
+senses = "Tilt and rotation rate (IMU), joint angles and speeds, its last action, the speed command, the step clock, foot switches."
+outputs = "A target angle for each of the 10 leg servos, 50 times a second."
+episode = "Starts standing and is given a random command. Ends after 20 s, or early when it falls."
+task = "OpenDuckLab-Velocity-Flat-Open-Duck-Mini"
+log_folder = "open_duck_mini_flat"
+seeds = [42, 7]               # one chain of stages is trained per seed, to show how much of a result is luck
+
+
+# Measurements shown for every attempt in RESULTS.md.
+columns = ["stand_shove08_settled", "transition_stayed_up", "transition_tracking_miss", "walk_shove08_stayed_up", "top_forward", "threshold_cm", "steps_up_cm", "ramp_up_deg"]
+test_minutes = 45        # a test that runs longer than this is stopped
+
+# --- Walker tests: how each skill is measured. They run on every trained walker; each writes <name>.json
+# --- into the run folder under logs\.
+
+[walker.tests.stand]            # told to stand still, then shoved, then loaded
+robots_per_group = 100
+seconds = 12.0
+settle = 2.0             # [s] ignored at the start while the robot settles from its reset pose
+shove_at = 4.0           # [s]
+shoves = [0.2, 0.4, 0.6, 0.8, 1.0]      # [m/s]
+payloads = [0.5, 1.0, 2.0, 3.0]         # [kg]
+still_speed = 0.05       # [m/s] a robot slower than this over the last 2 s counts as still again
+face_seconds = 16.0      # test length when face_back is on: turning back takes longer
+face_back = false        # true: a heading hold outside the policy turns the robot back after a shove
+face_start_deg = 3.0     # heading hold: start turning back when further than this from the starting direction
+face_stop_deg = 1.0      # ...and stop when within this
+face_gain = 2.0          # [1/s] turn rate asked for per radian of error
+face_rate = [0.3, 0.8]   # [rad/s] slowest and fastest turn command (below about 0.2 the policy treats it as "stand")
+
+[walker.tests.transition]       # stand, be given a command, then be told to stop
+robots_per_group = 100
+go_at = 3.0              # [s]
+stop_at = 8.0            # [s]
+seconds = 14.0
+track_window = 3.0       # [s] at the end of the command, used for "tracking"
+still_speed = 0.05       # [m/s]
+still_turn = 0.15        # [rad/s]
+reached = 0.7            # share of the asked speed that counts as "started"
+track_share = 0.3        # allowed speed error: this share of the asked speed...
+track_floor = 0.04       # [m/s] ...but never less than this (turn rates use the share alone)
+
+[walker.tests.transition.commands]   # name = [forward m/s, sideways m/s, turn rad/s]
+"forward 0.1" = [0.1, 0.0, 0.0]
+"forward 0.2" = [0.2, 0.0, 0.0]
+"forward 0.3" = [0.3, 0.0, 0.0]
+"forward 0.6" = [0.6, 0.0, 0.0]
+"backward 0.1" = [-0.1, 0.0, 0.0]
+"left 0.1" = [0.0, 0.1, 0.0]
+"right 0.1" = [0.0, -0.1, 0.0]
+"turn left 0.5" = [0.0, 0.0, 0.5]
+"turn right 0.5" = [0.0, 0.0, -0.5]
+"forward 0.3 + turn 0.5" = [0.3, 0.0, 0.5]
+
+[walker.tests.terrain]          # walks blind over strips of fixed-difficulty ground
+robots_per_tile = 60
+tile = 10.0              # [m] side of one test tile
+platform = 1.5           # [m] flat square in the middle of each tile where the robots start
+walk_speed = 0.3         # [m/s] forward command; 10 s of it stays inside a tile
+walk_seconds = 10.0
+stand_after = 4.0        # [s] of walking before the stand command in the stand trial
+stand_seconds = 6.0
+pass_share = 0.9         # share of robots that must stay up for a tile to count as "can do"
+keep_progress = 0.6      # ...and they must cover this share of the distance covered on the flat tile
+at_limit = 0.95          # a servo counts as "at its limit" above this fraction of its torque limit
+only = []                # kinds of ground to keep, e.g. ["flat"]; empty = all
+# friction = 0.2         # uncomment to force one grip level for the whole run (1.0 dry rubber, 0.2 wet tile)
+
+[walker.tests.terrain.levels]   # easy to hard, well past what the robot is expected to manage. Slopes in degrees, the rest in cm
+flat = [0.0]
+slope_down = [5.0, 10.0, 15.0, 20.0, 25.0, 30.0]
+slope_up = [5.0, 10.0, 15.0, 20.0, 25.0, 30.0]
+stairs_down = [1.0, 2.0, 3.0, 4.0, 6.0, 8.0]
+stairs_up = [1.0, 2.0, 3.0, 4.0, 6.0, 8.0]
+threshold = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0]
+rough = [0.5, 1.0, 2.0, 3.0, 4.0]
+
+[walker.tests.capability]       # top speed in each direction, shoves and payload while walking, servo load
+robots = 1024
+forward = [0.2, 0.4, 0.6, 0.8, 0.9, 1.0, 1.1, 1.2, 1.4]   # [m/s] speeds commanded
+backward = [0.10, 0.20]                 # [m/s]
+sideways = [0.10, 0.20, 0.30]           # [m/s]
+turning = [0.5, 1.0, 1.5, 2.0]          # [rad/s]
+pushes = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]         # [m/s] sudden change of body velocity
+payloads = [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]     # [kg] added to the body
+walk_speed = 0.3         # [m/s] forward command used during the push and payload trials
+pass_share = 0.9         # share of robots that must stay up for a condition to count as "can do"
+keep_speed = 0.7         # share of the commanded walking speed a loaded robot must still reach
+at_limit = 0.95          # a servo counts as "at its limit" above this fraction of its torque or speed limit
+
+# --- Walker stages, in training order. The first is trained from scratch; each later one fine-tunes the
+# --- policy accepted before it. To make the walker do more, add a stage at the end or change one.
+# Stages, in training order. The first is trained from scratch; each later one fine-tunes the policy accepted
+# before it. To make the walker do more, add a stage at the end or change a stage, then run  .\duck.ps1 walker.
+#   settings        changes to the settings above, kept by every later stage
+#   retry_settings  added on the second try, if the first misses
+#   pass            the requirement: every line must hold. Names are explained in RESULTS.md.
+# A stage is accepted when its own requirement holds AND the requirements already accepted still hold.
+
+[[walker.stages]]
+id = "s1"
+title = "Standing still"
+goal = "Told zero speed: both feet stay down, no drifting or turning, little servo effort."
+iterations = 4000             # from scratch, with the settings above as they are. The existing stage-1 walker (stand_v1)
+                              # was trained by hand and is shared by every seed, so this only runs if it is missing.
+
+[walker.stages.pass]
+stand_stayed_up = ">= 0.99"       # share of robots still up after 12 s
+stand_drift_cm = "<= 2.0"         # how far the body wandered
+stand_turn_deg = "<= 1.0"         # how far it turned
+stand_feet_planted = ">= 0.98"    # share of the time both feet are on the ground
+stand_servo_load = "<= 0.35"      # busiest servo, as a share of its torque limit (above a third, hobby servos overheat)
+
+[[walker.stages]]
+id = "s2"
+title = "Standing, shoved"
+goal = "After a shove while standing it takes a step if it needs to, then settles back to still."
+iterations = 600
+retry_iterations = 900
+
+[walker.stages.settings.disturbances]
+push_speed = 0.8
+[walker.stages.settings.commands]
+standing_fraction = 0.4
+[walker.stages.retry_settings.disturbances]
+push_speed = 1.0
+
+[walker.stages.pass]
+stand_shove08_settled = ">= 0.95"   # share of robots still again after a 0.8 m/s shove
+
+[[walker.stages]]
+id = "s3"
+title = "Starts, stops and turns"
+goal = "Commands change every few seconds: reach the new speed, turn at the rate asked, stop and stand still."
+iterations = 600
+retry_iterations = 900
+# carry: after two misses, later stages still build on the better try if it kept the earlier requirements,
+# so the turning settings are not thrown away. The stage itself still counts as not passed.
+carry = true
+
+# Turning on the spot was the weak point. The turn reward allowed 0.4 rad/s of error, so turning slowly cost
+# little; these settings make it stricter and worth more.
+[walker.stages.settings.commands]
+resample_seconds = [2.0, 6.0]
+standing_fraction = 0.3
+[walker.stages.settings.rewards]
+track_turn_rate = 2.5
+track_turn_tolerance = 0.25
+[walker.stages.retry_settings.rewards]
+track_turn_rate = 3.5
+track_turn_tolerance = 0.2
+
+[walker.stages.pass]
+transition_stayed_up = ">= 0.99"
+transition_tracking_miss = "<= 1.0"   # speed error divided by the allowed error (30% of the asked speed, at least 0.04 m/s)
+transition_stop_s = "<= 1.5"          # seconds from "stop" to standing
+transition_still_end = ">= 0.98"      # share of robots standing still at the end
+
+[[walker.stages]]
+id = "s4"
+title = "Walking, shoved"
+goal = "Stays on its feet when shoved mid-stride."
+iterations = 600
+retry_iterations = 900
+
+[walker.stages.settings.disturbances]
+push_speed = 1.0
+push_every_seconds = [3.0, 6.0]
+[walker.stages.retry_settings.disturbances]
+push_speed = 0.9
+[walker.stages.retry_settings.rewards]
+track_turn_rate = 3.5
+
+[walker.stages.pass]
+walk_shove08_stayed_up = ">= 0.9"     # share still up after a 0.8 m/s shove while walking at 0.3 m/s
+
+[[walker.stages]]
+id = "s7"
+title = "Fast walking"
+goal = "Walks as fast as the stock servos allow, and keeps trying at speeds it cannot quite reach."
+iterations = 900
+retry_iterations = 1500
+
+# The speed reward only paid within 0.1 m/s of the asked speed, so a speed the robot could not reach paid
+# nothing whether it tried or not, and it learned to give up. The wider tolerance rewards getting closer.
+[walker.stages.settings.commands]
+forward_speed = [-0.2, 1.1]
+standing_fraction = 0.2
+[walker.stages.settings.disturbances]
+push_speed = 0.8
+[walker.stages.settings.rewards]
+track_forward_side_tolerance = 0.2
+[walker.stages.retry_settings.rewards]
+track_forward_side_speed = 2.5
+
+[walker.stages.pass]
+top_forward = ">= 1.0"                # m/s (2.2 mph). Both seeds reached 0.97 to 0.99.
+
+[[walker.stages]]
+id = "s6"
+title = "Household ground"
+goal = "Crosses door thresholds, rug edges, low steps and gentle ramps. It walks blind: no ground sensor."
+iterations = 1200
+retry_iterations = 2000
+
+# Trained last because it lowers top speed on flat ground.
+[walker.stages.settings.terrain]
+kind = "household"
+max_bump_cm = 2.5
+max_slope_deg = 12.0
+[walker.stages.settings.rewards]
+foot_lift_target = 0.045
+[walker.stages.retry_settings.terrain]
+start_level = 0
+
+[walker.stages.pass]
+threshold_cm = ">= 2"
+rough_cm = ">= 2"
+steps_up_cm = ">= 2"
+steps_down_cm = ">= 2"
+ramp_up_deg = ">= 10"
+ramp_down_deg = ">= 10"
+
+
+# ---------------------------------------------------------------------------------------------------------
+# 3. THE GET-UP POLICY. A separate policy, used when the robot is on the floor. On the robot a simple rule
+# picks the policy: tilted past a limit -> get-up; standing still -> walker.
+# ---------------------------------------------------------------------------------------------------------
+
+[getup]
+name = "Get-up"
+goal = "From any position on the floor, end up standing still."
+senses = "Tilt and rotation rate (IMU), joint angles and speeds, its last action. No speed command and no step clock."
+outputs = "A target angle for each of the 10 leg servos, 50 times a second."
+episode = "Dropped in a random orientation with random joint angles. Lasts 8 s; falling does not end it."
+task = "OpenDuckLab-Getup-Open-Duck-Mini"
+log_folder = "open_duck_mini_getup"
+seeds = [42, 7]
+columns = ["getup_standing", "getup_time_s"]
+test_minutes = 45        # a test that runs longer than this is stopped
+
+[getup.settings.getup]   # the get-up task's own numbers (the formulas are in duck_rl\getup_task.py)
+episode_seconds = 8.0
+action_scale = 1.0       # [rad] how far a full-scale action moves a joint; larger than the walker's, to allow big motions
+lying_height = 0.05      # [m] trunk height when lying on the floor
+standing_height = 0.145  # [m] trunk height when standing in the home pose
+drop_height = [0.10, 0.25]    # [m] the robot is dropped from a random height in this range
+start_joint_spread = 0.6      # [rad] joints start up to this far from the standing pose
+# rewards: positive = encouraged, negative = penalized
+upright = 1.0            # body the right way up, with a bonus for being truly level
+height = 2.0             # trunk at standing height (falls off above it as well as below)
+stand_pose = 3.0         # joints near the standing pose, counted more the closer the robot is to standing
+stand_pose_tolerance = 0.35   # [rad] how close counts
+stand_motion = -0.02     # moving once standing
+action_jitter = -0.01
+torque = -2.0e-4
+joint_acceleration = -1.0e-7
+joint_limits = -1.0
+
+# --- Get-up test: dropped in a random position; who is standing at the end?
+
+[getup.tests.getup]            # dropped in a random position; who is standing at the end?
+robots = 1000
+seconds = 8.0
+landed_at = 0.6          # [s] after the drop, when the lying position is read
+still_speed = 0.08       # [m/s]
+at_limit = 0.95          # a servo counts as "at its limit" above this fraction of its torque limit
+
+# --- Get-up stages. Only one: the policy is trained from scratch.
+# Stages. Only one: the policy is trained from scratch.
+
+[[getup.stages]]
+id = "s5"
+title = "Get up"
+goal = "Standing, level and still within 8 s of being dropped."
+iterations = 3000
+retry_iterations = 3000
+retry_continues = true        # a second try carries on training the first one, not a fresh start
+
+[getup.stages.pass]
+getup_standing = ">= 0.9"     # share of 1,000 dropped robots that are tall, level, feet down and still at 8 s

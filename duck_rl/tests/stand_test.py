@@ -16,13 +16,13 @@ Measured from 2 s to the end, over the robots that stayed up:
                  summed over the ten leg servos [N*m] (what heats the servos and drains the battery)
 * settled        for shoves: share of robots that are up and still (under 5 cm/s) over the last 2 s
 
-Usage (from the project folder; ``duck.ps1 <policy> test`` runs it)::
+Usage (``.\\duck.ps1 walker test`` runs it)::
 
-    uv run --extra isaacsim python duck_rl/tests/stand_test.py --task <task> --checkpoint <model.pt> \
-        --out stand.json physics=isaacsim_physx
+    uv run --extra isaacsim python duck_rl/tests/stand_test.py walker [run folder]
 
-The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint
-was trained with.
+The policy name is the only argument needed. The task, the checkpoint (the best run unless one is named), the
+settings it was trained with and this test's own numbers (``[walker.tests.stand]``) all come from
+``duck.toml`` and the run folder. The report is written to ``<run folder>/stand.json``.
 """
 
 import os
@@ -41,41 +41,33 @@ import traceback  # noqa: E402
 
 import torch  # noqa: E402
 
-PAYLOADS = [0.5, 1.0, 2.0, 3.0]  # [kg]
-SHOVES = [0.2, 0.4, 0.6, 0.8, 1.0]  # [m/s]
-ROBOTS_PER_GROUP = 100
-SECONDS = 12.0
-SETTLE = 2.0  # [s] ignored at the start while the robot settles from its reset pose
-SHOVE_AT = 4.0  # [s]
-STILL_SPEED = 0.05  # [m/s] a robot slower than this over the last 2 s counts as still again
+from duck_rl.policy_file import stage_marks, test_setup  # noqa: E402
 
-# Heading hold (--face-back): a small controller outside the policy. When the robot faces more than START away
-# from where it faced at the start, it is given a turn command until it is within STOP again. On a real robot
-# the heading would come from the IMU's gyro (or a compass or the camera); the policy itself is unchanged.
-FACE_BACK = False
-FACE_START = math.radians(3.0)
-FACE_STOP = math.radians(1.0)
-FACE_GAIN = 2.0  # [1/s] turn rate asked for per radian of error
-FACE_MIN_RATE, FACE_MAX_RATE = 0.3, 0.8  # [rad/s] below about 0.2 rad/s the policy treats a command as "stand"
+# Run as:  stand_test.py <policy> [run folder]. Every number below is in [walker.tests.stand] of duck.toml.
+T = test_setup("stand")
+PAYLOADS, SHOVES = T["payloads"], T["shoves"]
+ROBOTS_PER_GROUP = T["robots_per_group"]
+SETTLE, SHOVE_AT, STILL_SPEED = T["settle"], T["shove_at"], T["still_speed"]
 
-# Stage-1 pass marks for the "still" group. The servo figure is a rule of thumb: hobby servos overheat when
-# held much above a third of their stall torque.
-# They are set in policies/walker.toml (stage s1).
-from duck_rl.policy_file import stage_marks  # noqa: E402
+# Heading hold (face_back = true): a small controller outside the policy. When the robot faces more than START
+# away from where it faced at the start, it is given a turn command until it is within STOP again. On a real
+# robot the heading would come from the IMU's gyro (or a compass or the camera); the policy itself is unchanged.
+FACE_BACK = T["face_back"]
+FACE_START, FACE_STOP = math.radians(T["face_start_deg"]), math.radians(T["face_stop_deg"])
+FACE_GAIN = T["face_gain"]
+FACE_MIN_RATE, FACE_MAX_RATE = T["face_rate"]
+SECONDS = T["face_seconds"] if FACE_BACK else T["seconds"]  # turning back after the recovery steps takes longer
 
-PASS_MARKS = stage_marks("walker", "s1", prefix="stand_")
+# Stage-1 pass marks for the "still" group (stage s1 of the policy file). The servo figure is a rule of thumb:
+# hobby servos overheat when held much above a third of their stall torque.
+PASS_MARKS = stage_marks(os.environ["DUCK_POLICY"], "s1", prefix="stand_")
 
 
 def main() -> int:
-    own = argparse.ArgumentParser(add_help=False)
-    own.add_argument("--out", required=True, help="Path of the JSON report to write.")
-    own.add_argument("--label", default="", help="Name of this design variant, stored in the report.")
-    own.add_argument("--face-back", action="store_true", help="Turn back to the starting heading after a shove.")
+    own = argparse.ArgumentParser(add_help=False)  # filled in by test_setup
+    own.add_argument("--out", required=True)
+    own.add_argument("--label", default="")
     own_args, rest = own.parse_known_args(sys.argv[1:])
-    global FACE_BACK, SECONDS
-    FACE_BACK = own_args.face_back
-    if FACE_BACK:
-        SECONDS = 16.0  # leave time to turn back after the recovery steps
 
     from isaaclab.app import launch_simulation
     from isaaclab.utils.assets import retrieve_file_path

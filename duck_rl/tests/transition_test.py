@@ -15,13 +15,13 @@ and each group of robots gets a different command. Reported per group:
 * stop_cm      how far it travelled after the stop command (mean)
 * still_end    share of robots standing still with both feet down over the last 2 s
 
-Stage-3 pass marks are in ``PASS_MARKS``. Usage (from the project folder; ``duck.ps1 transition`` wraps this)::
+Stage-3 pass marks are in ``PASS_MARKS``. Usage (``.\\duck.ps1 walker test`` runs it)::
 
-    uv run --extra isaacsim python duck_rl/tests/transition_test.py --task <task> --checkpoint <model.pt> \
-        --out transition.json physics=isaacsim_physx
+    uv run --extra isaacsim python duck_rl/tests/transition_test.py walker [run folder]
 
-The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint
-was trained with.
+The policy name is the only argument needed. The task, the checkpoint (the best run unless one is named), the
+settings it was trained with and this test's own numbers (``[walker.tests.transition]``) all come from
+``duck.toml`` and the run folder. The report is written to ``<run folder>/transition.json``.
 """
 
 import os
@@ -39,31 +39,19 @@ import traceback  # noqa: E402
 
 import torch  # noqa: E402
 
-# name -> (forward [m/s], sideways [m/s], turn [rad/s])
-COMMANDS = {
-    "forward 0.1": (0.1, 0.0, 0.0),
-    "forward 0.2": (0.2, 0.0, 0.0),
-    "forward 0.3": (0.3, 0.0, 0.0),
-    "forward 0.6": (0.6, 0.0, 0.0),
-    "backward 0.1": (-0.1, 0.0, 0.0),
-    "left 0.1": (0.0, 0.1, 0.0),
-    "right 0.1": (0.0, -0.1, 0.0),
-    "turn left 0.5": (0.0, 0.0, 0.5),
-    "turn right 0.5": (0.0, 0.0, -0.5),
-    "forward 0.3 + turn 0.5": (0.3, 0.0, 0.5),
-}
-ROBOTS_PER_GROUP = 100
-GO_AT = 3.0  # [s]
-STOP_AT = 8.0  # [s]
-SECONDS = 14.0
-TRACK_WINDOW = 3.0  # [s] at the end of the command, used for "tracking"
-STILL_SPEED = 0.05  # [m/s]
-STILL_TURN = 0.15  # [rad/s]
-REACHED = 0.7  # share of the asked speed that counts as "started"
-# Allowed speed error: 30% of the asked speed, but never less than 0.04 m/s. Without that floor a 0.1 m/s
-# command failed for being 0.03 m/s off, which is too small to matter. Turn rates use the 30% alone.
-TRACK_SHARE = 0.3
-TRACK_FLOOR = 0.04  # [m/s]
+from duck_rl.policy_file import stage_marks, test_setup  # noqa: E402
+
+# Run as:  transition_test.py <policy> [run folder]. Every number below is in [walker.tests.transition] of duck.toml.
+T = test_setup("transition")
+COMMANDS = {name: tuple(c) for name, c in T["commands"].items()}  # name -> (forward [m/s], sideways [m/s], turn [rad/s])
+ROBOTS_PER_GROUP = T["robots_per_group"]
+GO_AT, STOP_AT, SECONDS = T["go_at"], T["stop_at"], T["seconds"]
+TRACK_WINDOW = T["track_window"]
+STILL_SPEED, STILL_TURN = T["still_speed"], T["still_turn"]
+REACHED = T["reached"]
+# Allowed speed error: a share of the asked speed, but never less than the floor. Without that floor a 0.1 m/s
+# command failed for being 0.03 m/s off, which is too small to matter. Turn rates use the share alone.
+TRACK_SHARE, TRACK_FLOOR = T["track_share"], T["track_floor"]
 
 
 def tracking_miss(tracking: float, asked: float, is_turn: bool) -> float:
@@ -71,18 +59,16 @@ def tracking_miss(tracking: float, asked: float, is_turn: bool) -> float:
     allowed = TRACK_SHARE * asked if is_turn else max(TRACK_SHARE * asked, TRACK_FLOOR)
     return abs(tracking - 1.0) * asked / allowed
 
-# Stage-3 pass marks, applied to every group (the worst group decides).
-# They are set in policies/walker.toml (stage s3). tracking_miss is the speed error as a share of what is
-# allowed (see TRACK_SHARE, TRACK_FLOOR).
-from duck_rl.policy_file import stage_marks  # noqa: E402
 
-PASS_MARKS = stage_marks("walker", "s3", prefix="transition_")
+# Stage-3 pass marks, applied to every group (the worst group decides): stage s3 of the policy file.
+# tracking_miss is the speed error as a share of what is allowed (see TRACK_SHARE, TRACK_FLOOR).
+PASS_MARKS = stage_marks(os.environ["DUCK_POLICY"], "s3", prefix="transition_")
 
 
 def main() -> int:
-    own = argparse.ArgumentParser(add_help=False)
-    own.add_argument("--out", required=True, help="Path of the JSON report to write.")
-    own.add_argument("--label", default="", help="Name of this design variant, stored in the report.")
+    own = argparse.ArgumentParser(add_help=False)  # filled in by test_setup
+    own.add_argument("--out", required=True)
+    own.add_argument("--label", default="")
     own_args, rest = own.parse_known_args(sys.argv[1:])
 
     from isaaclab.app import launch_simulation

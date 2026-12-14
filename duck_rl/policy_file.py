@@ -1,22 +1,26 @@
-"""Reads the policy files in ``policies/`` and scores saved test results against their pass marks.
+"""Reads ``duck.toml`` and scores saved test results against the pass marks in it.
 
-Plain Python, no simulator: used by ``train.py`` and ``results.py``, and by the test scripts to look up
-the marks they print. A policy file lists stages; each stage has a ``pass`` table such as::
+``duck.toml`` (project root) holds everything:
 
-    [stages.pass]
-    stand_shove08_settled = ">= 0.95"
+    [rewards], [servo] ...     shared settings: every number the task, the robot and the learning algorithm use
+    [walker], [getup]          one table per policy: its name, goal, task, seeds
+    [<policy>.settings.*]      settings only that policy has, or its own values for shared ones
+    [<policy>.tests.<name>]    how each skill is measured
+    [[<policy>.stages]]        the training stages: what each changes in the settings, and what it must achieve
 
-The names on the left are the measurements in ``METRICS`` below, read from the .json files the tests write
-into a run folder (``read_metrics``).
+Plain Python, no simulator: used by ``train.py`` and ``results.py``, and by the tests (``test_setup``).
 """
 
 import json
+import os
+import sys
 import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-POLICIES = ROOT / "policies"
+CONFIG = ROOT / "duck.toml"
 LOGS = ROOT / "logs" / "rsl_rl"
+NOT_SETTINGS = ("policy", "tests", "stages")  # the other sections of a policy file are settings
 
 # name: (plain description, unit). Unit "share" is printed as a percentage.
 METRICS = {
@@ -47,7 +51,6 @@ METRICS = {
     "getup_time_s": ("Median time to stand", "s"),
 }
 
-
 # Short headings for the attempts table in RESULTS.md.
 SHORT = {
     "stand_shove08_settled": "Shove standing",
@@ -63,17 +66,79 @@ SHORT = {
 }
 
 
+def _file() -> dict:
+    with open(CONFIG, "rb") as f:
+        return tomllib.load(f)
+
+
+def _is_policy(table) -> bool:
+    return isinstance(table, dict) and "task" in table  # a policy names the task it trains; a settings section does not
+
+
+def policy_names() -> list[str]:
+    return [name for name, table in _file().items() if _is_policy(table)]
+
+
 def load_policy(name: str) -> dict:
-    """The policy file ``policies/<name>.toml`` as a dictionary, with ``key`` set to ``name``."""
-    with open(POLICIES / f"{name}.toml", "rb") as f:
-        policy = tomllib.load(f)
+    """One policy from ``duck.toml``: the shared settings with the policy's own laid over them, plus
+    ``policy`` (its name, goal, task ...), ``tests`` and ``stages``."""
+    data = _file()
+    if not _is_policy(data.get(name)):
+        raise SystemExit(f"duck.toml has no policy named {name!r}. Policies: {', '.join(policy_names())}")
+    table = data[name]
+    shared = {k: v for k, v in data.items() if isinstance(v, dict) and not _is_policy(v)}
+    policy = merge(shared, table.get("settings", {}))
+    policy["policy"] = {k: v for k, v in table.items() if k not in ("settings", "tests", "stages")}
+    policy["tests"], policy["stages"] = table.get("tests", {}), table.get("stages", [])
     policy["key"] = name
     policy["log_dir"] = LOGS / policy["policy"]["log_folder"]
     return policy
 
 
 def all_policies() -> list[dict]:
-    return [load_policy(p.stem) for p in sorted(POLICIES.glob("*.toml"), key=lambda p: p.stem != "walker")]
+    return [load_policy(name) for name in policy_names()]
+
+
+# --- settings ------------------------------------------------------------------------------------------------
+
+
+def base_settings(policy: dict) -> dict:
+    """The settings of a policy, before any stage changes them."""
+    return {k: dict(v) for k, v in policy.items() if isinstance(v, dict) and k not in NOT_SETTINGS}
+
+
+def merge(settings: dict, changes: dict) -> dict:
+    """``settings`` with ``changes`` ({section: {key: value}}) laid over it; neither argument is altered."""
+    out = {section: dict(values) for section, values in settings.items()}
+    for section, values in changes.items():
+        out.setdefault(section, {}).update(values)
+    return out
+
+
+def _toml_value(value) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(v) for v in value) + "]"
+    return repr(value)
+
+
+def dump_settings(settings: dict) -> str:
+    """Settings as TOML text: one ``[section]`` per entry."""
+    lines = []
+    for section, values in settings.items():
+        lines += [f"[{section}]", *(f"{key} = {_toml_value(value)}" for key, value in values.items()), ""]
+    return "\n".join(lines)
+
+
+def run_settings_file(run_dir: Path) -> Path | None:
+    """The settings a run was trained with, if it saved them (``duck_params.toml`` is the older name)."""
+    return next((p for p in (run_dir / "settings.toml", run_dir / "duck_params.toml") if p.exists()), None)
+
+
+# --- pass marks ----------------------------------------------------------------------------------------------
 
 
 def parse_mark(text: str) -> tuple[str, float]:
@@ -121,11 +186,7 @@ def read_metrics(run_dir: Path) -> dict[str, float]:
     capability = _json(run_dir / "capability.json")
     if capability:
         top = capability.get("top_speed", {})
-        m["top_forward"], m["top_sideways"], m["top_turning"] = (
-            top.get("forward"),
-            top.get("sideways"),
-            top.get("turning"),
-        )
+        m["top_forward"], m["top_sideways"], m["top_turning"] = top.get("forward"), top.get("sideways"), top.get("turning")
         m["walk_shove08_stayed_up"] = _row(capability.get("push"), push=0.8).get("stayed_up")
         m["walk_shove_limit"] = capability.get("push_limit")
         m["payload_limit"] = capability.get("payload_limit")
@@ -153,12 +214,16 @@ def holds(mark: tuple[str, float], value: float | None) -> bool:
     return value is not None and (value >= limit if op == ">=" else value <= limit)
 
 
+def misses(marks: dict, metrics: dict) -> int:
+    return sum(not holds(mark, metrics.get(name)) for name, mark in marks.items())
+
+
 def stages_met(policy: dict, metrics: dict) -> list[str]:
     """Ids of the stages whose every pass mark holds for these measurements."""
     met = []
     for stage in policy["stages"]:
         marks = stage_marks(policy, stage["id"])
-        if marks and all(holds(mark, metrics.get(name)) for name, mark in marks.items()):
+        if marks and not misses(marks, metrics):
             met.append(stage["id"])
     return met
 
@@ -179,6 +244,9 @@ def show_mark(name: str, mark: tuple[str, float]) -> str:
     return f"{METRICS.get(name, (name, ''))[0]} {'at least' if op == '>=' else 'at most'} {show(name, limit)}"
 
 
+# --- runs ----------------------------------------------------------------------------------------------------
+
+
 def latest_checkpoint(run_dir: Path) -> Path | None:
     files = sorted(run_dir.glob("model_*.pt"), key=lambda p: int("".join(c for c in p.stem if c.isdigit()) or 0))
     return files[-1] if files else None
@@ -196,3 +264,45 @@ def read_attempts(policy: dict) -> list[dict]:
         info["met"] = stages_met(policy, info["metrics"])
         attempts.append(info)
     return attempts
+
+
+def best_attempt(policy: dict, attempts: list[dict]) -> dict | None:
+    """The run that meets the most stages; ties go to more individual requirements held, then to the newest."""
+    every_mark = {n: m for s in policy["stages"] for n, m in stage_marks(policy, s["id"]).items()}
+    return max(attempts, key=lambda a: (len(a["met"]), -misses(every_mark, a["metrics"]), a["run"]), default=None)
+
+
+def find_run(policy: dict, run: str = "") -> Path | None:
+    """The folder of the named run, or of the best run when no name is given."""
+    if run:
+        folder = policy["log_dir"] / run
+        return folder if folder.is_dir() else None
+    best = best_attempt(policy, read_attempts(policy))
+    return best["dir"] if best else None
+
+
+def test_setup(test: str) -> dict:
+    """Called first by every test: ``python duck_rl/tests/<test>_test.py <policy> [run folder]``.
+
+    Everything else is looked up: the task and the test's settings from the policy file, the checkpoint and the
+    settings it was trained with from the run folder (the best run if none is named). The command line is then
+    rewritten into the options Isaac Lab expects, and the report goes to ``<run folder>/<test>.json``.
+    """
+    names = [a for a in sys.argv[1:] if not a.startswith("-") and "=" not in a]
+    if not names:
+        raise SystemExit(f"usage: python duck_rl/tests/{test}_test.py <policy> [run folder]")
+    policy = load_policy(names[0])
+    run_dir = find_run(policy, names[1] if len(names) > 1 else "")
+    if run_dir is None or latest_checkpoint(run_dir) is None:
+        raise SystemExit(f"No trained {policy['key']} run to test. Create one with:  .\\duck.ps1 {policy['key']}")
+    os.environ["DUCK_POLICY"] = policy["key"]
+    saved = run_settings_file(run_dir)
+    if saved:
+        os.environ["OPEN_DUCK_PARAMS"] = str(saved)
+    else:
+        os.environ.pop("OPEN_DUCK_PARAMS", None)
+    settings = policy["tests"][test]
+    robots = ["--num_envs", str(settings["robots"])] if "robots" in settings else []
+    sys.argv = [sys.argv[0], "--task", policy["policy"]["task"], "--checkpoint", str(latest_checkpoint(run_dir)),
+                "--out", str(run_dir / f"{test}.json"), "--label", run_dir.name, *robots, "physics=isaacsim_physx"]  # fmt: skip
+    return settings

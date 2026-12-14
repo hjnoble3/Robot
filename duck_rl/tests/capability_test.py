@@ -9,13 +9,13 @@ Runs one checkpoint through three scripted trials in simulation and writes a JSO
 
 Servo margin (peak torque and peak joint speed against the servo limits) is recorded in every trial.
 
-Usage (from the project folder; ``duck.ps1 <policy> test`` runs it)::
+Usage (``.\\duck.ps1 walker test`` runs it)::
 
-    uv run --extra isaacsim python duck_rl/tests/capability_test.py --task <task> --checkpoint <model.pt> \
-        --num_envs 1024 --out report.json physics=isaacsim_physx
+    uv run --extra isaacsim python duck_rl/tests/capability_test.py walker [run folder]
 
-The settings file in use (``OPEN_DUCK_PARAMS`` or ``duck_params.toml``) must match the one the checkpoint
-was trained with.
+The policy name is the only argument needed. The task, the checkpoint (the best run unless one is named), the
+settings it was trained with and this test's own numbers (``[walker.tests.capability]``) all come from
+``duck.toml`` and the run folder. The report is written to ``<run folder>/capability.json``.
 """
 
 import os
@@ -33,25 +33,22 @@ import traceback  # noqa: E402
 
 import torch  # noqa: E402
 
-FORWARD = [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50]  # [m/s]
-BACKWARD = [0.10, 0.20]  # [m/s]
-SIDEWAYS = [0.10, 0.20, 0.30]  # [m/s]
-TURNING = [0.5, 1.0, 1.5, 2.0]  # [rad/s]
-PUSHES = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]  # [m/s] sudden change of body velocity
-PAYLOADS = [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]  # [kg] added to the body
-WALK_SPEED = 0.1  # [m/s] forward command used during the push and payload trials
-PASS = 0.9  # share of robots that must stay up for a condition to count as "can do"
-KEEP_SPEED = 0.7  # share of the commanded walking speed a loaded robot must still reach
-AT_LIMIT = 0.95  # a servo counts as "at its limit" above this fraction of its torque or speed limit
+from duck_rl.policy_file import test_setup  # noqa: E402
+
+# Run as:  capability_test.py <policy> [run folder]. Every number below is in [walker.tests.capability] of duck.toml.
+T = test_setup("capability")
+FORWARD, BACKWARD, SIDEWAYS, TURNING = T["forward"], T["backward"], T["sideways"], T["turning"]
+PUSHES, PAYLOADS = T["pushes"], T["payloads"]
+WALK_SPEED = T["walk_speed"]
+PASS = T["pass_share"]
+KEEP_SPEED = T["keep_speed"]
+AT_LIMIT = T["at_limit"]
 
 
 def main() -> int:
-    own = argparse.ArgumentParser(add_help=False)
-    own.add_argument("--out", required=True, help="Path of the JSON report to write.")
-    own.add_argument("--payloads", default="", help="Comma-separated payload masses [kg] to try instead of the defaults.")
-    own.add_argument("--forward", default="", help="Comma-separated forward speeds [m/s] to try instead of the defaults.")
-    own.add_argument("--walk-speed", type=float, default=None, help="Forward speed [m/s] commanded during the push and payload trials.")
-    own.add_argument("--label", default="", help="Name of this design variant, stored in the report.")
+    own = argparse.ArgumentParser(add_help=False)  # filled in by test_setup
+    own.add_argument("--out", required=True)
+    own.add_argument("--label", default="")
     own_args, rest = own.parse_known_args(sys.argv[1:])
 
     from isaaclab.app import launch_simulation
@@ -71,13 +68,6 @@ def main() -> int:
 
     import duck_rl  # noqa: F401  (registers the duck task)
 
-    if own_args.forward:
-        FORWARD[:] = [float(x) for x in own_args.forward.split(",")]
-    if own_args.walk_speed is not None:
-        global WALK_SPEED
-        WALK_SPEED = own_args.walk_speed
-    if own_args.payloads:
-        PAYLOADS[:] = [float(x) for x in own_args.payloads.split(",")]
     args_cli = backend._parse_args(rest)
     installed_version = check_rsl_rl_version()
     env_cfg, agent_cfg = resolve_task_config(args_cli.task, args_cli.agent, play_mode=True)
@@ -141,7 +131,7 @@ def run_trials(env, policy) -> dict:
     all_envs = torch.arange(num_envs, device=device)
     leg_ids, leg_names = robot.find_joints(LEG_JOINTS)
     trunk_ids, _ = robot.find_bodies(BASE_BODY)
-    # per-joint servo limits: the knees may use a different servo ([servo_knee] in duck_params.toml)
+    # per-joint servo limits: the knees may use a different servo ([servo_knee] in the policy file)
     is_knee = torch.tensor(["knee" in name for name in leg_names], device=device)
     torque_limit = torch.where(is_knee, float(KNEE_TORQUE_LIMIT), float(P.servo.torque_limit))
     speed_limit = torch.where(is_knee, float(KNEE_SPEED_LIMIT), float(P.servo.speed_limit))
