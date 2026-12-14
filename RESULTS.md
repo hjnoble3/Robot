@@ -1,6 +1,6 @@
 # Results
 
-Written by `scripts/results.py` on 2026-12-14 12:46. Do not edit: run `.\duck.ps1 results` to rebuild it.
+Written by `scripts/results.py` on 2026-12-14 13:44. Do not edit: run `.\duck.ps1 results` to rebuild it.
 
 Every figure is from simulation, on the stock Open Duck Mini. Real servos have gear slop, voltage sag and
 heat, so real limits are lower. A policy is tested on 100 to 1,000 robots at once; a share such as 96% is the
