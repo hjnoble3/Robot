@@ -12,7 +12,7 @@ name = "open_duck_lab"
 version = "0.1.0"
 description = "Isaac Lab environments for open_duck_lab."
 readme = "README.md"
-license = { file = "LICENSE" }
+license = { text = "All rights reserved" }
 authors = [
     { name = "Open Duck Lab" },
 ]
