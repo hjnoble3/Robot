@@ -24,3 +24,7 @@ The generated models stay in `src/open_duck_lab/assets/data/gen_*/` (not in git)
 
 Conclusion that led to the reset: the body and servo changes tried here moved the results much less than the
 training did, so the stock robot is the baseline and changes come after its limits are known.
+
+## design/
+
+`robot_design.html` is the design sheet drawn for the modified, BDX-style version of the robot (longer legs, stronger knee). The project went back to the stock Open Duck Mini, so the sheet is kept here for when design changes resume. Open it in a browser.
