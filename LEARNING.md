@@ -64,16 +64,19 @@ Inside `open_duck_lab\`:
 
 | File or folder | What it does |
 |---|---|
-| `duck_params.toml` | **The one file you edit.** Every tunable number, each with a comment. |
+| `policies\walker.toml`, `policies\getup.toml` | **What each policy must do**: goal, training stages, the settings each stage changes, and its pass marks. |
+| `duck_params.toml` | The shared settings: every tunable number, each with a comment. |
+| `RESULTS.md` | Made automatically: every stage against its pass marks, and every attempt. |
 | `duck.ps1` | The command you run: train, play, measure. See section 4. |
-| `run_queue.ps1` | Trains the walker's stages one after another without supervision, tests each, and writes `queue_report.md`. |
-| `follow_on.ps1` | Extra runs that start when the queue ends. |
+| `scripts\curriculum.py` | Trains a policy's stages one after another without supervision and tests each (`.\duck.ps1 auto`). |
+| `scripts\results.py` | Builds `RESULTS.md` from the policy files and the saved tests (`.\duck.ps1 results`). |
+| `scripts\policy_file.py` | Reads the policy files and scores test reports against the pass marks. |
 | `scripts\capability_test.py` | The measuring stick: top speed, shove limit, payload, servo load. |
 | `scripts\stand_test.py` | Standing still and recovering from shoves. |
 | `scripts\transition_test.py` | Starts, stops and turns. |
 | `scripts\terrain_test.py` | Bumps, steps, ramps and slippery floors. |
 | `scripts\getup_test.py` | Getting up from random positions. |
-| `experiments\` | Archived studies (sensors, knee, speed, leg length), their scripts, settings files and logs. |
+| `experiments\` | Notes on the archived studies (sensors, knee, speed, leg length) and the shelved design sheet. |
 | `src\open_duck_lab\assets\open_duck_mini.py` | The robot description: joints, standing pose, servo strength. |
 | `src\...\velocity\config\open_duck_mini\env_cfg.py` | The task: what the robot senses, is rewarded for, and when an episode ends. |
 | `src\...\velocity\mdp\rewards.py` | Our own reward formulas (gait clock, foot lift, standing, get-up). |
@@ -82,9 +85,8 @@ Inside `open_duck_lab\`:
 | `src\...\agents\rsl_rl_ppo_cfg.py` | Settings of the learning algorithm. |
 | `src\open_duck_lab\params.py` | Reads `duck_params.toml` so the files above can use the values. |
 | `logs\rsl_rl\open_duck_mini_flat\` | One folder per training run: checkpoints, the settings used, the capability report. |
-| `experiments\variants\` | The settings files the queue and study scripts generated. |
-| `experiments\logs\` | Text output of training runs. |
-| `queue.log`, `queue_report.md` | The queue's progress and results. |
+| `logs\console\` | Text output of the staged training runs and the settings file each used. |
+| `logs\curriculum.log` | Progress of the staged training. |
 
 ## 4. The commands
 
@@ -102,6 +104,9 @@ Open PowerShell, then `cd C:\isaacsim-projects\open_duck_lab`.
 | `.\duck.ps1 play -Checkpoint <model.pt>` | Watch a specific one. |
 | `.\duck.ps1 capability` | Measure the newest policy and write `capability.json` in its run folder. |
 | `.\duck.ps1 graphs` | Reward curves in the browser (TensorBoard). |
+| `.\duck.ps1 plan` | Print a policy's stages and pass marks (from `policies\`). |
+| `.\duck.ps1 auto` | Train those stages in order, unattended, testing each one. |
+| `.\duck.ps1 results` | Rebuild `RESULTS.md`. |
 | `.\duck.ps1 runs` | List runs and checkpoints. |
 
 Useful options: `-Robots 512`, `-Iterations 300` for training; `-Robots 16` for play.
@@ -243,7 +248,7 @@ still, hand back to the walker.
 ### The walker's stages
 
 The walker is one policy that is improved in stages. Each stage changes the practice (commands, shoves, ground)
-and has a test with a pass mark. A later stage must also keep the earlier marks, otherwise it is rejected.
+and has a test with a pass mark. The exact settings and marks are in `policies\walker.toml`; this table is a summary. A later stage must also keep the earlier marks, otherwise it is rejected.
 
 | Stage | What the practice adds | What the test checks |
 |---|---|---|
@@ -310,7 +315,7 @@ taught us.
 | Observation noise | Add noise to simulated sensors | Sensor terms in the task files | Prepares for real, imperfect sensors. |
 | Curriculum | Practise easy versions first, harder ones later | The stage order; terrain difficulty levels in stage 6 | Skills trained in order are kept more reliably than all at once. |
 | Fine-tuning | Start from a saved policy | `.\duck.ps1 train -From ...` | About 25 minutes a stage instead of over an hour. A fine-tuned policy keeps old habits. |
-| Pass marks and regression tests | Every stage has a test, and a new policy must still pass the old tests | `run_queue.ps1`, the `scripts\*_test.py` files | Several stages improved their own skill while breaking an earlier one. Without the old tests this would have gone unnoticed. |
+| Pass marks and regression tests | Every stage has a test, and a new policy must still pass the old tests | `policies\*.toml`, `scripts\curriculum.py`, the `scripts\*_test.py` files | Several stages improved their own skill while breaking an earlier one. Without the old tests this would have gone unnoticed. |
 | Repeat seeds | Train the same thing again with a different random seed | Chains `r1` (seed 42) and `r2` (seed 7) | One seed missed stage 3 twice; the other passed first try. A single run does not tell you whether a change helped. |
 | Diagnostics before retraining | Measure why a test failed before changing anything | `getup_test.py` reports tall, level, feet down and still separately | Get-up scored 0% standing. The breakdown showed 100% tall and still but 0% level, which pointed straight at the reward. |
 
@@ -344,7 +349,7 @@ same result. A repeat only tells you something new if the seed or a setting is d
 5. Change one thing, retrain from the last good policy, and run every earlier test again.
 6. Before believing a small difference, repeat with another seed.
 
-Where results are kept: `queue_report.md` (one row per attempt), each run folder under `logs\rsl_rl\`
+Where results are kept: `RESULTS.md` (every stage and every attempt), each run folder under `logs\rsl_rl\`
 (`capability.json`, `stand.json`, `transition.json`, `terrain.json` and the settings used), and the README's
 "Where things stand" table.
 

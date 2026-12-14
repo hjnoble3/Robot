@@ -5,7 +5,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'status', 'test', 'train', 'resume', 'play', 'graphs', 'params', 'runs', 'capability', 'stand', 'terrain', 'transition', 'getup')]
+    [ValidateSet('help', 'status', 'test', 'train', 'resume', 'play', 'graphs', 'params', 'runs', 'capability', 'stand', 'terrain', 'transition', 'getup', 'plan', 'auto', 'results')]
     [string]$Command = 'help',
     [int]$Robots,        # override [training] num_robots for this run
     [int]$Iterations,    # override [training] iterations for this run
@@ -14,6 +14,8 @@ param(
     [string]$Name,       # train: a short name added to the run folder, e.g. stand_v1
     [ValidateSet('walk', 'getup')]
     [string]$Skill = 'walk', # which skill: walk (default) or getup (stand up from the floor)
+    [int[]]$Seed,        # auto: train these seeds instead of the ones in the policy file
+    [string]$Stages,     # auto: only these stage ids, e.g. s7,s6
     [switch]$FaceBack,   # stand: after a shove, turn back to the starting heading (heading hold outside the policy)
     [ValidateSet('light', 'full')]
     [string]$View = 'full'   # play: full = Isaac Sim window, light = simple 3D view (experimental: closed itself in testing)
@@ -25,13 +27,24 @@ $logs = Join-Path $PSScriptRoot 'logs\rsl_rl\open_duck_mini_flat'
 if ($Command -eq 'getup') { $Skill = 'getup' }
 if ($Skill -eq 'getup') { $task = 'OpenDuckLab-Getup-Open-Duck-Mini'; $logs = Join-Path $PSScriptRoot 'logs\rsl_rl\open_duck_mini_getup' }
 $params = Join-Path $PSScriptRoot 'duck_params.toml'
+$python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+$policy = if ($Skill -eq 'getup') { 'getup' } else { 'walker' }
 Set-Location $PSScriptRoot
+
 
 function Show-Help {
     @"
 
-  Open Duck Mini walking policy
-  -----------------------------
+  Open Duck Mini policies
+  -----------------------
+  What each policy must do, and its training stages:  policies\walker.toml, policies\getup.toml
+
+  .\duck.ps1 plan      print a policy's stages and requirements
+  .\duck.ps1 auto      train the stages in order, test each, write RESULTS.md (hours; safe to stop and restart)
+  .\duck.ps1 results   rebuild RESULTS.md from the saved test results
+                       plan / auto take  -Skill getup  for the get-up policy;  auto also takes  -Seed 123  -Stages s7,s6
+
+  By hand:
   .\duck.ps1 status    GPU state (power cap, memory) and the latest training run
   .\duck.ps1 params    open duck_params.toml - every tunable value is in that one file
   .\duck.ps1 test      5 iterations with 64 robots: checks that everything still runs
@@ -173,6 +186,13 @@ switch ($Command) {
         $report = Join-Path $ck.DirectoryName "$reportName.json"
         & $uv @uvRun python "scripts\${Command}_test.py" --task $task --checkpoint $ck.FullName --out $report @extra $preset 2>&1 |
             Where-Object { "$_" -match "\[$Command\]|Traceback|Error" }
+    }
+    'plan'    { & $python scripts\curriculum.py $policy --plan }
+    'results' { & $python scripts\results.py }
+    'auto'    {
+        Show-GpuState
+        $a = @(); foreach ($s in $Seed) { $a += '--seed', $s }; if ($Stages) { $a += '--stages', $Stages }
+        & $python scripts\curriculum.py $policy @a
     }
     'graphs' {
         if (-not (Get-Runs)) { throw "No runs to graph yet in $logs." }

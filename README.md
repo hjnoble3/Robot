@@ -10,6 +10,8 @@ measured with a capability test, the design is changed, and the two are compared
   what each policy is for, how the learning algorithm works, and the reinforcement learning techniques used.
 - **Choosing parts?** Read [PARTS.md](PARTS.md): kinds of servos, batteries, computers and sensors, and what
   the datasheet numbers mean.
+- **What each policy must do** is in `policies/`: its goal, training stages and pass marks.
+- **Results** are in [RESULTS.md](RESULTS.md), built automatically from the saved tests.
 - **Every tunable number** is in [duck_params.toml](duck_params.toml).
 - **Every command** goes through `.\duck.ps1` (run it with no arguments for the list).
 
@@ -21,57 +23,73 @@ below, and each has a test with a pass mark before the next one starts.
 
 | Stage | Skill | State |
 |---|---|---|
-| 1 | Standing still | Passed by `stand_v1` (see below) |
-| 2 | Standing, bumped (a recovery step is allowed) | `stand_v1` settles after shoves up to 0.8 m/s; pass mark to agree |
-| 3 | Slow walking, with starts, stops and turns | Walks in every direction; transitions not tested yet |
-| 4 | Walking, bumped | Measured, not trained |
-| 5 | Getting up, and falling safely | Not started |
-| 6 | Household ground: thresholds, rug edges, gentle ramps | Measured: fails at 3 cm steps and 15° ramps |
-| 7 | Fast walking | Baseline reaches 0.96 m/s (2.1 mph) |
+| 1 | Standing still | Passed |
+| 2 | Standing, bumped (a recovery step is allowed) | Passed on both seeds |
+| 3 | Slow walking, with starts, stops and turns | Passed on one seed of two |
+| 4 | Walking, bumped | Passed on both seeds |
+| 5 | Getting up, and falling safely | Getting up passes (one seed, separate policy); falling safely not started |
+| 6 | Household ground: thresholds, rug edges, gentle ramps | Not passed in four attempts; needs a ground sensor |
+| 7 | Fast walking | 0.97 to 0.99 m/s (2.2 mph) against a mark of 1.0 |
 | Later | Head aiming, crouch and sit, following and navigation | Planned (see Skills plan) |
+
+One policy holds stages 1 to 4 together. Requirements are in `policies/`, numbers in [RESULTS.md](RESULTS.md).
 
 Every stage trains with varied grip, weight and shoves, so the result has a chance of transferring to a real robot.
 
-## Unattended queue
+## How the project is laid out
 
-`.\run_queue.ps1` trains the stock robot through the stages one after another without anyone present, tests each
-result against its pass mark, retries a miss once with stronger settings, and writes the outcome to
-[queue_report.md](queue_report.md). `.\run_queue.ps1 -Plan` prints what it will do. Progress is in `queue.log`.
-
-| Part | What it does |
+| Where | What |
 |---|---|
-| q1 | Stage 2 (standing, shoved), 3 (starts, stops, turns), 4 (walking, shoved), 6 (household ground), 7 (fast walking), each fine-tuned from the last accepted policy |
-| getup | Stage 5: a separate get-up policy trained from scratch (`-Skill getup`) |
-| q2, q3 | The q1 chain again with other random seeds, to show how much of a result is luck |
+| `policies/walker.toml`, `policies/getup.toml` | **What each policy must do.** Its goal, what it senses, its training stages in order, the settings each stage changes, and the requirement (pass marks) each stage must meet. |
+| `duck_params.toml` | Shared settings: servos, rewards, physics, sensors. A stage only lists what it changes from these. |
+| `scripts/curriculum.py` | **Trains a policy** through the stages in its file, tests each result, retries a miss once, and records the outcome. |
+| `scripts/*_test.py` | The tests. Each measures one thing and writes a `.json` report into the run folder. |
+| `scripts/results.py` | Builds [RESULTS.md](RESULTS.md) from the policy files and those reports. |
+| [RESULTS.md](RESULTS.md) | **Made automatically.** The state of every stage against its requirement, the best policy so far, and every attempt. |
+| `duck.ps1` | The one command for all of the above. |
+| `src/open_duck_lab/` | The robot model and the task definitions (observations, rewards, when an attempt ends). |
+| [LEARNING.md](LEARNING.md), [PARTS.md](PARTS.md) | Guides, written by hand. |
+| `experiments/` | Notes on the archived body and servo studies, and the shelved design sheet. |
 
-`.\follow_on.ps1` waits for the queue and then runs three more studies, reported in `follow_on_report.md`: one
-training run from scratch with the final settings (what does training in stages buy?), extra tests on the final
-policy (payload at a brisk walk, heading hold after a shove, slippery floors), and the get-up policy with another seed.
+```
+.\duck.ps1 plan                 print the walker's stages and requirements
+.\duck.ps1 auto                 train them in order, unattended (hours; safe to stop and start again)
+.\duck.ps1 auto -Skill getup    the same for the get-up policy
+.\duck.ps1 results              rebuild RESULTS.md
+```
 
-New tests: `.\duck.ps1 transition` (starts, slow walking, turns on the spot, stops) and `.\duck.ps1 getup`
-(dropped in a random position, share standing after 8 s). New settings: `[commands] resample_seconds`,
-`[terrain] kind = "household"` (thresholds, rug-like bumps, gentle ramps, low steps; the robot walks them blind).
+To change a requirement, edit the `[stages.pass]` lines in the policy file and run `.\duck.ps1 results`: every
+saved run is scored again. To change how a stage is trained, edit its `[stages.settings]` and run
+`.\duck.ps1 auto -Stages <id>` with a new seed.
 
+How a chain of stages works: it starts from the policy named under `[start]` and fine-tunes one stage at a time.
+A stage is accepted when its own requirement holds and the requirements accepted before it still hold. A miss is
+trained once more with the stage's `retry_settings`. If that misses too, the chain carries on from the last
+accepted policy. Each seed in the policy file gets its own chain, to show how much of a result is luck.
 
-### First queue: what it showed (stopped 2026-12-13 after 17 hours)
+## What the training runs have shown
 
-Two chains (seeds 42 and 7) agreed, so the third was not run. Full table: `queue_report.md`.
+Numbers are in [RESULTS.md](RESULTS.md). The lessons:
 
-| Stage | Result | What was learned |
+| Stage | Outcome | What was learned |
 |---|---|---|
-| 2 Standing, shoved | Passed on both seeds | Settles after a 0.8 m/s shove: 92% to 99-100% of robots |
-| 3 Starts, stops, turns | Missed | Nobody falls, but turning on the spot at 0.5 rad/s delivers only about half the asked rate. The turn reward tolerated 0.4 rad/s of error |
-| 4 Walking, shoved | Passed on both seeds | Survives a 0.8 m/s shove while walking: 87% to 100%. Turning got worse again (about 25% of the asked rate) |
-| 6 Household ground | Missed | 2 cm thresholds and steps down are fine; rough blocks stop at 1 cm, steps up at 1-2 cm, ramps up at 5 degrees. Flat top speed fell from 0.89 to about 0.6 m/s |
-| 7 Fast walking | Missed | Asked for 1.3 m/s in one step; the policy gave up above 0.6 m/s. One attempt crashed from a bug in the queue script |
-| 5 Get up | Missed | The policy does rise from any position, but ends stretched tall and leaning more than 20 degrees. The rewards did not tell a lean from level and did not cap the height |
+| 2 Standing, shoved | Passed on both seeds | Settling after a 0.8 m/s shove went from 92% of robots to 99-100%. |
+| 3 Starts, stops, turns | Passed on one seed of two | Nobody falls, but turning on the spot delivered about half the asked rate: the turn reward tolerated 0.4 rad/s of error. A stricter, heavier turn reward fixed it on seed 7. Seed 42 turned well but 4% of robots fell. |
+| 4 Walking, shoved | Passed on both seeds | Survives a 0.8 m/s shove mid-stride. Shove training lowers top speed, by 0.1 to 0.4 m/s depending on the run. |
+| 5 Get up | Passed (one seed) | The first reward produced a robot that stood tall but leaned 20 degrees: it paid for height and "roughly upright". A bonus for being truly level and a height reward that peaks at standing height fixed it. |
+| 6 Household ground | Missed, four attempts | 2 cm thresholds and steps down are fine; rough blocks stop at 1 cm, steps up at 1-2 cm, ramps up at 5 degrees. Longer training did not help and flat top speed fell to about 0.5 m/s. The robot walks blind, so this needs a ground sensor, not more iterations. |
+| 7 Fast walking | 0.97 and 0.99 m/s against a mark of 1.0 | The speed reward only paid within 0.1 m/s of the asked speed, so an unreachable speed paid nothing and the policy gave up. Widening it to 0.2 m/s fixed that. About 1.0 m/s (2.2 mph) looks like the stock robot's ceiling. |
 
-Changes for the second queue (chains `r1`, `r2`, restarting from the stage-2 policies):
+Extra measurements on the seed-42 stage-4 policy (one run, not part of the staged tests):
 
-- **Stage 3 and later:** turn reward weight 1.5 to 2.5 and tolerance 0.4 to 0.25 rad/s.
-- **Stage 3 mark:** speed within 30% of asked, or 0.04 m/s if that is larger. The old 30%-only mark failed a 0.1 m/s sidestep for being 0.03 m/s off.
-- **Order:** fast walking now comes before household ground, in a smaller step (up to 1.1 m/s, mark 1.0 m/s).
-- **Get up:** retrained from the leaning policy with a bonus for being truly level, a height reward that peaks at standing height, and a pose reward that is felt before the robot is fully up.
+- **Staged training against one run from scratch.** 4,000 iterations from scratch with the same final settings did
+  slightly worse: top speed 0.53 against 0.57 m/s, and 90% against 100% settling after a standing shove.
+- **Payload at 0.5 m/s:** every load up to 4 kg (8.8 lb) stayed up. That is twice the robot's weight; simulated
+  servos do not heat or sag, so do not read it as a real limit.
+- **Facing the same way after a shove** (`.\duck.ps1 stand -FaceBack`, a heading hold outside the policy): ends
+  within 2 degrees of where it started for shoves up to 1 m/s.
+- **Slippery floor** (grip 0.2 to 1.0): stays up at every level. This check has given erratic distances before.
+
 ## Stock baseline
 
 `logs/rsl_rl/open_duck_mini_flat/2026-12-12_12-04-31_stock_baseline`: the stock robot trained for speeds up to
@@ -89,7 +107,7 @@ Changes for the second queue (chains `r1`, `r2`, restarting from the stage-2 pol
 | `stand`: told to stand for 10 s | Stays up, but marches on the spot: both feet down 41% of the time, 52 foot lift-offs, drifts 9 cm, knee at 74% of its limit |
 | `stand`: shoved while standing | Settles after 0.6 m/s |
 
-Stage 1 pass marks (`scripts/stand_test.py`): 99% stay up, drift under 2 cm in 10 s, both feet down 98% of the
+Stage 1 pass marks (`policies/walker.toml`): 99% stay up, drift under 2 cm in 10 s, both feet down 98% of the
 time, busiest servo under 35% of its torque limit (a rule of thumb for what a hobby servo holds without overheating).
 ### Stage 1: standing still (passed)
 
@@ -274,7 +292,7 @@ Two parts are not trained here:
 
 ## Archived experiments: results
 
-These studies are archived in `experiments/` (scripts) and `logs/rsl_rl/archive/` (runs). Script names below refer to files in `experiments/`.
+The runs from these studies are in `logs/rsl_rl/archive/`. Their scripts were removed from the repository on 2026-12-14 because they do not apply to the stock robot; they are in the git history before that date.
 
 Each row is one trained policy, scored by `scripts/capability_test.py` on 1,024 robots. Single runs: differences
 of a few percent are within run-to-run luck.

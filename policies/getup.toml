@@ -1,0 +1,33 @@
+# The get-up policy: a separate policy from the walker, used when the robot is on the floor.
+#
+#   .\duck.ps1 plan -Skill getup       print this as a plan
+#   .\duck.ps1 auto -Skill getup       train it, test it, write RESULTS.md
+#
+# Its reward weights are in getup_env_cfg.py (src\open_duck_lab\tasks\velocity\config\open_duck_mini).
+# On the robot a simple rule picks the policy: tilted past a limit -> get-up; standing still -> walker.
+
+[policy]
+name = "Get-up"
+goal = "From any position on the floor, end up standing still."
+senses = "Tilt and rotation rate (IMU), joint angles and speeds, its last action. No speed command and no step clock."
+outputs = "A target angle for each of the 10 leg servos, 50 times a second."
+episode = "Dropped in a random orientation with random joint angles. Lasts 8 s; falling does not end it."
+task = "OpenDuckLab-Getup-Open-Duck-Mini"
+log_folder = "open_duck_mini_getup"
+robots = 4096
+seeds = [42, 7]
+tests = ["getup"]
+columns = ["getup_standing", "getup_time_s"]
+
+# No [start]: this policy is trained from scratch.
+
+[[stages]]
+id = "s5"
+title = "Get up"
+goal = "Standing, level and still within 8 s of being dropped."
+iterations = 3000
+retry_iterations = 3000
+retry_continues = true        # a second try carries on training the first one, not a fresh start
+
+[stages.pass]
+getup_standing = ">= 0.9"     # share of 1,000 dropped robots that are tall, level, feet down and still at 8 s

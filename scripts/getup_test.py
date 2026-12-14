@@ -31,7 +31,9 @@ ROBOTS = 1000
 SECONDS = 8.0
 LANDED_AT = 0.6  # [s] after the drop, when the lying position is read
 STILL_SPEED = 0.08  # [m/s]
-PASS_SHARE = 0.9
+from policy_file import stage_marks  # noqa: E402
+
+PASS_SHARE = stage_marks("getup", "s5", prefix="getup_")["standing"][1]  # set in policies/getup.toml
 AT_LIMIT = 0.95  # a servo counts as "at its limit" above this fraction of its torque limit
 
 
@@ -53,6 +55,7 @@ def main() -> int:
         create_rsl_rl_runner,
         handle_deprecated_rsl_rl_cfg,
     )
+
     from isaaclab_tasks.utils import resolve_task_config
 
     import open_duck_lab.tasks  # noqa: F401  (registers the duck tasks)

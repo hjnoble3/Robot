@@ -4,8 +4,9 @@ Studies run on 11-12 December 2026 to learn what limits the Open Duck Mini in si
 record. The project has since gone back to the stock robot (stock body, stock servos on every joint); see the
 main README for the current plan.
 
-The scripts were written to run from the project root, so copy one back there before re-running it. Their
-logs are in `experiments/logs/` and their settings files in `experiments/variants/` (neither is in git). The
+The scripts were removed on 2026-12-14 because they do not apply to the stock robot. To re-run a study, take
+the script from the git history before that date. Their logs are in `experiments/logs/` and their settings
+files in `experiments/variants/` (neither is in git). The
 training runs they produced are in `logs/rsl_rl/archive/`; to watch one, pass its checkpoint to
 `duck.ps1 play -Checkpoint`.
 

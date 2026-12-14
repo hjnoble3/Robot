@@ -34,7 +34,6 @@ wp.config.enable_backward = False
 
 import argparse  # noqa: E402
 import json  # noqa: E402
-import math  # noqa: E402
 import sys  # noqa: E402
 import traceback  # noqa: E402
 
@@ -73,12 +72,11 @@ def tracking_miss(tracking: float, asked: float, is_turn: bool) -> float:
     return abs(tracking - 1.0) * asked / allowed
 
 # Stage-3 pass marks, applied to every group (the worst group decides).
-PASS_MARKS = {
-    "stayed_up": (">=", 0.99),
-    "tracking_miss": ("<=", 1.0),  # speed error as a share of what is allowed (see TRACK_SHARE, TRACK_FLOOR)
-    "stop_s": ("<=", 1.5),
-    "still_end": (">=", 0.98),
-}
+# They are set in policies/walker.toml (stage s3). tracking_miss is the speed error as a share of what is
+# allowed (see TRACK_SHARE, TRACK_FLOOR).
+from policy_file import stage_marks  # noqa: E402
+
+PASS_MARKS = stage_marks("walker", "s3", prefix="transition_")
 
 
 def main() -> int:
@@ -99,6 +97,7 @@ def main() -> int:
         create_rsl_rl_runner,
         handle_deprecated_rsl_rl_cfg,
     )
+
     from isaaclab_tasks.utils import resolve_task_config
 
     import open_duck_lab.tasks  # noqa: F401  (registers the duck task)

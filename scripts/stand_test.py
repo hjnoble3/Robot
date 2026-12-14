@@ -60,13 +60,10 @@ FACE_MIN_RATE, FACE_MAX_RATE = 0.3, 0.8  # [rad/s] below about 0.2 rad/s the pol
 
 # Stage-1 pass marks for the "still" group. The servo figure is a rule of thumb: hobby servos overheat when
 # held much above a third of their stall torque.
-PASS_MARKS = {
-    "stayed_up": (">=", 0.99),
-    "drift_cm": ("<=", 2.0),
-    "turn_deg": ("<=", 1.0),
-    "feet_planted": (">=", 0.98),
-    "servo_load": ("<=", 0.35),
-}
+# They are set in policies/walker.toml (stage s1).
+from policy_file import stage_marks  # noqa: E402
+
+PASS_MARKS = stage_marks("walker", "s1", prefix="stand_")
 
 
 def main() -> int:
@@ -92,6 +89,7 @@ def main() -> int:
         create_rsl_rl_runner,
         handle_deprecated_rsl_rl_cfg,
     )
+
     from isaaclab_tasks.utils import resolve_task_config
 
     import open_duck_lab.tasks  # noqa: F401  (registers the duck task)
