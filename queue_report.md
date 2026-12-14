@@ -1,6 +1,6 @@
 # Unattended queue: results
 
-Written by run_queue.ps1, last updated 2026-12-13 19:54. Every figure is from simulation, one training run per row.
+Written by run_queue.ps1, last updated 2026-12-14 04:57. Every figure is from simulation, one training run per row.
 
 ## Pass marks
 
@@ -42,6 +42,14 @@ Verdict: **accepted** = met its own mark and kept every earlier accepted mark; *
 | r1 | s7 | 2 | miss | s1 s2 s4 | yes | 100% | no (100% up) | 100% | 0.99 | 2 | 1 | 1 / 2 | 5 / 5 | 2026-12-13_14-05-09_r1_s7_try2 |
 | r1 | s6 | 1 | miss | s1 s2 s4 | yes | 99% | no (99% up) | 100% | 0.55 | 2 | 1 | 1 / 2 | 5 / 10 | 2026-12-13_15-11-01_r1_s6_try1 |
 | r1 | s6 | 2 | miss | s1 s2 s4 | yes | 100% | no (100% up) | 100% | 0.47 | 2 | 1 | 1 / 2 | 5 / 5 | 2026-12-13_17-20-32_r1_s6_try2 |
+| r2 | start | - | start | s1 s2 s4 | yes | 100% | no (99% up) | 91% | 0.97 | 2 | 0.5 | 1 / 2 | 5 / 5 | q2_s2_try1 |
+| r2 | s3 | 1 | accepted | s1 s2 s3 s4 | yes | 97% | yes (100% up) | 98% | 0.95 | 1.5 | 1 | 1 / 2 | 5 / 5 | 2026-12-13_20-05-38_r2_s3_try1 |
+| r2 | s4 | 1 | miss (lost s2 s3) | s1 s4 | yes | 93% | no (99% up) | 100% | 0.68 | 1.5 | 1 | 1 / 2 | 5 / 5 | 2026-12-13_20-39-00_r2_s4_try1 |
+| r2 | s4 | 2 | accepted | s1 s2 s3 s4 | yes | 100% | yes (100% up) | 100% | 0.8 | 1.5 | 0.5 | 1 / 2 | 5 / 5 | 2026-12-13_21-11-58_r2_s4_try2 |
+| r2 | s7 | 1 | miss | s1 s2 s4 | yes | 98% | no (96% up) | 100% | 0.94 | 2 | 1 | 1 / 1 | 5 / 5 | 2026-12-13_21-55-01_r2_s7_try1 |
+| r2 | s7 | 2 | miss | s1 s2 s4 | yes | 100% | no (99% up) | 100% | 0.97 | 2 | 1 | 1 / 2 | 5 / 5 | 2026-12-13_22-39-59_r2_s7_try2 |
+| r2 | s6 | 1 | miss | s1 s2 s4 | yes | 100% | no (100% up) | 100% | 0.51 | 2 | 1 | 1 / 2 | 5 / 10 | 2026-12-13_23-39-42_r2_s6_try1 |
+| r2 | s6 | 2 | miss | s1 s2 s3 s4 | yes | 100% | yes (100% up) | 100% | 0.54 | 2 | 1 | 1 / 3 | 5 / 10 | 2026-12-14_01-42-25_r2_s6_try2 |
 
 ## Get up (stage 5)
 
@@ -71,3 +79,6 @@ By landing position, last try:
 - r1a rows: stage 4 and 7 of r1 before stage 3 was carried forward. Stage 4 started from the same policy, seed and settings as q1 and repeated it exactly.
 - r1: Stage 3: starts, stops and turns missed its mark twice; later stages build on try 2 anyway (it kept the earlier marks). The stage itself is not passed.
 - r1: Stage 7: fast walking missed its mark twice; later stages continue from the last accepted policy.
+- r1: Stage 6: household ground missed its mark twice; later stages continue from the last accepted policy.
+- r1: finished. Last accepted policy: C:\isaacsim-projects\open_duck_lab\logs\rsl_rl\open_duck_mini_flat\2026-12-13_12-45-39_r1_s4_try1\model_5893.pt. Marks kept: s1 s2 s4.
+- r2: Stage 7: fast walking missed its mark twice; later stages continue from the last accepted policy.
