@@ -1,6 +1,6 @@
 # Unattended queue: results
 
-Written by run_queue.ps1, last updated 2026-12-14 04:57. Every figure is from simulation, one training run per row.
+Written by run_queue.ps1, last updated 2026-12-14 04:58. Every figure is from simulation, one training run per row.
 
 ## Pass marks
 
@@ -82,3 +82,5 @@ By landing position, last try:
 - r1: Stage 6: household ground missed its mark twice; later stages continue from the last accepted policy.
 - r1: finished. Last accepted policy: C:\isaacsim-projects\open_duck_lab\logs\rsl_rl\open_duck_mini_flat\2026-12-13_12-45-39_r1_s4_try1\model_5893.pt. Marks kept: s1 s2 s4.
 - r2: Stage 7: fast walking missed its mark twice; later stages continue from the last accepted policy.
+- r2: Stage 6: household ground missed its mark twice; later stages continue from the last accepted policy.
+- r2: finished. Last accepted policy: C:\isaacsim-projects\open_duck_lab\logs\rsl_rl\open_duck_mini_flat\2026-12-13_21-11-58_r2_s4_try2\model_5893.pt. Marks kept: s1 s2 s3 s4.
